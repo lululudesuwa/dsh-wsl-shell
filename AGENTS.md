@@ -1,0 +1,77 @@
+# DSH WSL Shell — 工作约定
+
+## 目录职责
+
+- `src/*.cs`：全部 C# 源码（C# 5、WinForms、WebView2）。
+- `build.ps1` / `build.sh`：构建脚本，生成 `dist/`。
+- `ui/*.html`、`assets/app.ico`：嵌入资源；占位符与页面逻辑在 `src/WebPages.cs`。
+- `assets/icon-512.png`、`assets/app.ico`：图标源文件与生成的多尺寸 ico；图标来源与许可说明在根目录 `NOTICE.md`。
+- `third_party/webview2/`：Microsoft.Web.WebView2 SDK 1.0.4402.50 的 3 个 DLL 与 `LICENSE.txt`。
+- `.github/workflows/build.yml`：CI；push / PR 构建，推送 `v*` 标签时自动创建 GitHub Release。
+- `dist/`：本地产物，已被 `.gitignore` 忽略；不要手动提交或修改，Release 由 CI 打包。
+- 运行时数据在 `%LOCALAPPDATA%\DSH WSL Shell\`（`settings.json`、`logs\shell.log`、`WebView2\`），不在项目目录内。
+- 项目固定放在 `~/projects/dsh-wsl-shell`。
+
+## 构建
+
+WSL 中：
+
+```bash
+./build.sh
+```
+
+Windows PowerShell 中：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+编译器是 Windows 自带的 `csc.exe`（.NET Framework 4.x），语言版本是 **C# 5**：不要使用字符串插值、`?.`、`nameof`、表达式体成员、`out var`、模式匹配等 C# 6+ 语法。源码保持 UTF-8 无 BOM；构建已加 `/codepage:65001`。新增 `src/*.cs` 会被脚本自动纳入编译。
+
+## 版本与发布
+
+- 版本号来源：`src/AssemblyInfo.cs` 的 `AssemblyVersion` / `AssemblyFileVersion` / `AssemblyInformationalVersion`，并同步更新 `CHANGELOG.md`。
+- 主分支是 `main`。发布前确认工作区干净、`./build.sh` 成功、验证清单通过。
+- GitHub 仓库的创建、remote 配置和推送由用户自己处理；除非用户明确要求，不要自行创建远端、添加 remote 或推送代码。
+- 建议的发布步骤：更新版本与 CHANGELOG → 提交 → 打签名的 `vX.Y.Z` 标签 → 推送 `main` 与标签。推送 `v*` 标签后，工作流会构建并创建 Release，资产名为 `dsh-wsl-shell-vX.Y.Z-windows-x64.zip`。
+- 许可证：MIT（仅覆盖本项目代码）；第三方组件与 DSH 图标声明见 `NOTICE.md`。不要删除许可文件；`build.ps1` 会把它们复制进 `dist\`。
+- 提交身份由启动环境注入（agent 使用 `lulu-superagent` 并启用 SSH 签名）；不要改全局 git 配置，也不要在仓库里覆盖 `user.name` / `user.email` / 签名设置。
+
+## 约束
+
+- **GlazeWM 平铺**：主窗口的位置和大小由窗口管理器决定。不要把 `MinimumSize` 调大（当前 360×280 DIP），不要加自定义全屏或主动改窗口边框/尺寸去对抗平铺。只有没有窗口管理器接管时才使用初始尺寸与窗口记忆；恢复记忆时要把越界窗口收回到屏幕工作区。
+- **token 保密**：DSH 输出进入日志、诊断尾部、错误页之前必须经过 `Log.Redact`；登录 URL 只保存在内存中，不写文件、不进日志。
+- **只杀自己启动的 DSH**：按启动脚本打印的 PID 发信号，并在 WSL 内核对 `/proc/<pid>/cmdline` 含 `dsh`；清理遗留实例时还要匹配环境变量 `DSH_WSL_SHELL_INSTANCE=1`，不能结束用户在 tmux 里另开的 DSH。
+- 启动脚本由 C# 生成后以 base64 送进 WSL；写入时用 `\n`，`BashPipe` 已统一 CRLF，不要绕过它。
+- 服务器事件在后台线程触发；更新任何 WinForms 控件必须 `BeginInvoke` 到 UI 线程。
+- 增删设置字段时同步 `ShellSettings`（`Normalize`、`Clone`）、`SettingsDialog`、`README.md`。
+- 主窗口和设置对话框都按系统 DPI 手动缩放到物理像素，不要改回依赖 WinForms 自动 DPI 缩放。
+- 不要提交 `dist/`、`*.zip`、日志或 `%LOCALAPPDATA%` 下的运行时数据。
+- 修改行为时同步更新 `README.md` 的功能/限制说明和 `CHANGELOG.md`。
+
+## 常用修改位置
+
+- 启动/停止 WSL DSH、端口选择、日志尾部：`src/DshServer.cs`
+- 窗口、托盘、WebView2 事件、导航、单实例/退出：`src/ShellForm.cs`
+- 设置对话框布局与校验：`src/SettingsDialog.cs`
+- 启动页/错误页：`ui/splash.html`、`ui/error.html` + `src/WebPages.cs`
+- 配置默认值与持久化：`src/ShellSettings.cs`
+- 单实例、命令行参数：`src/Program.cs`
+
+## 验证清单
+
+1. `./build.sh` 成功；`dist/` 包含 `DSH WSL Shell.exe`、3 个 WebView2 DLL、`NOTICE-WebView2.txt`、`NOTICE.md`、`LICENSE.txt`、`README.md`。
+2. 从 Windows 本地副本启动：日志出现 `DSH web is ready`，WebView2 进入已登录 DSH（不是登录/连接页）。
+3. 关闭窗口 → 进程仍在、壳 DSH 仍在监听；再次运行 exe → 仍只有一个进程且窗口回来。
+4. `--exit` → 进程与壳 DSH 都消失；用户自己启动的 DSH（无环境标记）仍在。
+5. 设置：缺少 `{port}` 的命令被拦截；无效命令保存 → 自动重启 → 错误页有诊断和“重试”；改回默认命令 → 自动重启正常。
+6. `grep -a 'token=' logs/shell.log` 只出现 `<redacted>`。
+7. 崩溃恢复：强杀壳进程后重新启动，旧的壳 DSH 被清理，新实例正常。
+8. 发布前：`git status --short` 干净（仅忽略的 `dist/`），`.github/workflows/build.yml` 语法正确，版本号与 CHANGELOG 一致。
+
+## 环境注意
+
+- 不要把 exe 留在 `\\wsl.localhost\...` 直接用 `Start-Process` 自动化启动：Windows 的网络位置安全检查会让它挂起且不生成进程。测试时复制到 `%TEMP%` 等 Windows 本地目录。
+- 本机显示为 2560×1600、175% 缩放（168 DPI）；设置对话框与主窗口初始化按 DPI 换算。GlazeWM 在运行时，窗口 bounds 是平铺/最大化后的结果，不是壳的初始尺寸；要用 DPI-aware 的 `GetWindowRect` 测量。
+- 3080 上可能有用户自己的 DSH（例如本会话）；测试时绝不能结束它。壳的端口探测会自然改用 3081 等空闲端口。
+- GitHub 账号 `lululudesuwa` 与 agent 账号 `lulu-superagent` 分开；不要混用提交身份。

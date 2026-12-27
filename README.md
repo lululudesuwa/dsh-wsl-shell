@@ -1,0 +1,159 @@
+# DSH WSL Shell
+
+一个轻量的 Windows 原生应用壳，把 WSL 里的 DeepSeek Harness（DSH）Web UI 放进独立窗口。
+
+它不打包 Electron，也不复制 DSH 前端源码：只用 C# / WinForms 和系统自带的 Microsoft Edge WebView2 承载 DSH 的网页界面，并负责启动、登录、托盘驻留与进程清理。
+
+> 非官方项目，与 DeepSeek 没有关联。DSH 的名称与图标归其权利人所有；详见 [NOTICE.md](NOTICE.md)。
+
+## 特性
+
+- **一键启动**：在 WSL 中运行 `dsh web --no-open --port …`，从输出中取得带一次性 token 的登录地址并在内嵌窗口中打开，自动完成登录。
+- **不抢占已有实例**：自动在 Windows 与 WSL 两侧寻找空闲端口（默认从 3080 起）；不会接管或结束你在 tmux 等终端里启动的 DSH。
+- **原生桌面体验**：单实例窗口、托盘驻留、独立的 WebView2 用户数据目录；关闭窗口默认隐藏到托盘，DSH 继续运行。
+- **设置与恢复**：可配置 WSL 发行版、起始端口、启动超时和启动命令；启动失败或超时显示错误页（脱敏诊断、重试、打开日志）；DSH 意外退出也会提示。
+- **进程管理**：退出或重新启动时按 PID 优雅停止自己启动的 DSH（SIGINT → SIGTERM → SIGKILL）；启动时清理上次崩溃遗留的壳实例。
+- **凭据保护**：token 只保存在内存中；日志与错误页中的 `token=` 会脱敏。
+- **高 DPI 与平铺窗口管理器**：按系统 DPI 缩放界面；窗口几何交给窗口管理器（在 GlazeWM 下验证）。
+
+## 系统要求
+
+- Windows 10 1809+ 或 Windows 11，x64。
+- Microsoft Edge WebView2 Runtime（Windows 11 自带；缺失时壳会提示并给出下载入口：<https://developer.microsoft.com/microsoft-edge/webview2/>）。
+- WSL2 中已安装并可使用 `dsh`（`dsh web` 可正常工作）。壳通过 `bash -lc` 执行启动命令；找不到 `dsh` 时会尝试加载 `~/.nvm/nvm.sh` 或 nvm 版本目录，非 nvm 安装可修改“启动命令”。
+- 构建只需要 Windows 自带的 .NET Framework 4.x 编译器（`csc.exe`），不需要 .NET SDK、Node 或 Visual Studio。
+
+## 安装与运行
+
+1. 从 Releases 下载 `dsh-wsl-shell-<version>-windows-x64.zip`，或从源码构建（见下文）。
+2. 解压到 Windows 本地目录，例如 `C:\Users\<你>\Apps\DSH WSL Shell\`。
+3. 双击 `DSH WSL Shell.exe`。
+
+> 不要直接从 `\\wsl.localhost\...` 或网络共享运行 exe：Windows 会把网络位置的可执行文件当作外部来源，可能弹出安全警告，或导致自动化启动卡住。
+>
+> 可执行文件未做代码签名，从网络下载后首次运行可能出现 SmartScreen 提示，需要选择“更多信息 → 仍要运行”。
+
+首次启动会显示启动页；DSH 就绪后自动进入界面（首次加载插件可能需要几十秒）。关闭窗口默认隐藏到托盘；托盘右键 →“退出”才会真正停止 DSH 并退出。
+
+### 命令行参数
+
+| 参数 | 行为 |
+| --- | --- |
+| `--settings`（或 `/settings`） | 启动完成后打开设置对话框 |
+| `--exit`（或 `/exit`） | 通知已运行的实例正常退出；没有运行中的实例时直接结束 |
+
+### 托盘菜单
+
+显示 DSH、重新启动 DSH、在浏览器中打开、设置…、打开日志目录、退出。
+
+## 设置与数据
+
+设置保存在 `%LOCALAPPDATA%\DSH WSL Shell\settings.json`：
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| WSL 发行版 | 使用默认发行版 | 选择运行 DSH 的 WSL 发行版 |
+| 起始端口 | 3080 | 0 表示由 DSH 自动选择；否则从该端口起找空闲端口 |
+| 启动超时（秒） | 180 | 10–3600；超时后可重试 |
+| 启动命令 | `dsh web --no-open --port {port}` | `{port}` 会被替换为实际端口；在 WSL 中以 bash 执行 |
+| 关闭窗口时最小化到托盘 | 开启 | 关闭窗口后 DSH 继续在后台运行 |
+
+壳的运行时数据都在 `%LOCALAPPDATA%\DSH WSL Shell\`：
+
+- `settings.json`：设置与窗口记忆
+- `logs\shell.log`（超过 2 MB 轮换为 `.1`）：运行日志，token 已脱敏
+- `WebView2\`：内嵌浏览器的独立用户数据（含 DSH 登录 cookie）
+
+壳不修改 `~/.dsh` 下的 DSH 配置；它启动的 DSH 与普通 `dsh web` 一样使用同一个 DSH home 与数据。若默认端口已被占用（例如 tmux 中的 DSH），壳会在下一个空闲端口启动自己的实例；两者共用数据但属于不同 host，建议同一时间只使用一个。
+
+## 工作方式
+
+- 启动脚本以 base64 传给 WSL，避免 CRLF 与引号问题。脚本先设置 PATH / nvm，清理旧的壳 DSH 实例，然后在 WSL 侧用 `/dev/tcp` 从候选端口里找空闲端口（候选端口已在 Windows 侧探测过），最后 `exec dsh web …`。
+- 壳读取 stdout/stderr，识别 `DSH_SHELL_PID=<pid>` 与带 `token=` 的 loopback URL；就绪后在 UI 线程让 WebView2 导航。
+- 登录 cookie 由 DSH 在 WebView2 的用户数据目录中持久化；每次启动仍会用本次进程的新 token 自动登录。
+- 停止 DSH 时按 PID 发送信号，并在 WSL 内核对 `/proc/<pid>/cmdline` 包含 `dsh`；之后等待 `wsl.exe` 退出，必要时退到 TERM / KILL。清理崩溃遗留实例时还要求环境变量 `DSH_WSL_SHELL_INSTANCE=1`，因此不会误杀用户自己在 tmux 里启动的 DSH。
+- 单实例使用 `Local\DshWslShell.SingleInstance` 互斥体；第二个实例通过命名事件 `…Activate` / `…ExitRequest` 与首实例通信。
+- 启动页与错误页是嵌入的 HTML，通过 WebMessage 回传“重试 / 打开日志 / 在浏览器中打开”。
+
+### 安全说明
+
+- 带 token 的登录地址等同于临时凭据：壳只在内存中保存它，不写入设置或日志；错误页与日志中的 URL 都会脱敏。
+- 托盘和右键菜单里的“在浏览器中打开”会把当前登录地址交给默认浏览器，请只在自己的电脑上使用。
+- 壳以普通用户权限运行，不请求管理员权限，不修改系统或 WSL 配置。
+
+## 窗口与平铺窗口管理器
+
+- 窗口位置和大小由窗口管理器决定。在 GlazeWM 等平铺窗口管理器下，壳的窗口会被正常平铺；壳不会调用 API 强行设置边框或尺寸来对抗平铺。
+- 主窗口没有固定尺寸，`MinimumSize` 仅为 360×280 DIP（按系统 DPI 换算），足以让窗口管理器把窗口切到半屏、四分之一屏等较窄的 tile。
+- 壳没有自定义全屏（F11）功能。
+- 没有被窗口管理器接管时，壳以 1280×840 DIP 作为首次打开尺寸（受屏幕工作区限制），并记住上次退出时的位置和大小；恢复时会把越界窗口收回屏幕工作区。
+- 设置对话框是固定尺寸的模态对话框（按系统 DPI 缩放）。
+- 如果想让壳不被 GlazeWM 等窗口管理器管理，请按你的窗口管理器配置方式（例如 GlazeWM 的 `window_rules`）自行处理；壳本身不修改任何窗口管理器配置。
+
+## 从源码构建
+
+仓库已包含构建所需的 WebView2 SDK 二进制，克隆后不需要下载依赖。
+
+克隆仓库后，在 WSL 中（需要能调用 Windows 的 `powershell.exe`）：
+
+```bash
+cd dsh-wsl-shell
+./build.sh
+```
+
+或在 Windows PowerShell 中：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+脚本使用 `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe` 编译 `src\*.cs`（C# 5），嵌入 `ui\splash.html`、`ui\error.html`、`assets\app.ico`，然后把 WebView2 SDK 的 3 个 DLL 以及 README、LICENSE（作为 `LICENSE.txt`）、NOTICE.md、WebView2 许可文件复制到 `dist\`。每次构建都会清空重建 `dist\`。
+
+推送和 Pull Request 会触发 [.github/workflows/build.yml](.github/workflows/build.yml) 在 `windows-latest` 上构建并上传 zip；推送 `v*` 标签时还会自动创建 GitHub Release 并附上 zip。
+
+### 目录结构
+
+```
+dsh-wsl-shell/
+├─ src/                   C# 源码（C# 5、WinForms、WebView2）
+├─ ui/                    启动页 / 错误页（嵌入资源，UTF-8）
+├─ assets/                应用图标（来源见 NOTICE.md）
+├─ third_party/webview2/  Microsoft.Web.WebView2 SDK 1.0.4402.50（DLL + LICENSE.txt）
+├─ build.ps1 / build.sh   构建脚本
+├─ .github/workflows/     CI 构建与标签发布
+├─ dist/                  构建产物（git 忽略；Release 由 CI 打包）
+├─ LICENSE                MIT（仅覆盖本项目代码）
+├─ NOTICE.md              第三方组件与品牌资源声明
+├─ CHANGELOG.md
+├─ SECURITY.md
+├─ README.md
+└─ AGENTS.md              工作约定与验证清单
+```
+
+## 兼容性与已验证行为
+
+在 Windows 11 x64 + WSL2 Ubuntu 24.04 + DSH 0.4.0-rc.1 + WebView2 Runtime 159 上实际运行（测试时桌面上运行着 GlazeWM 平铺窗口管理器，显示缩放 175%）：
+
+- 从 Windows 本地副本启动，捕获 token 并在 WebView2 中自动进入已登录的 DSH 界面；日志中 `token=` 只出现 `<redacted>`。
+- 关闭窗口 → 隐藏到托盘、DSH 继续监听；再次运行 exe → 仍只有一个进程，隐藏窗口被唤回。
+- `--exit` → 正常退出、优雅停止 DSH，端口释放；用户自己启动的 3080 DSH 不受影响。
+- `--settings` → 打开设置；缺少 `{port}` 的命令被拦截；无效命令保存 → 自动重启 → 错误页（退出码 127，含诊断输出）→“重试”再次尝试；改回默认命令 → 自动重启并加载 DSH。
+- 壳进程被强杀后再次启动：旧的壳 DSH 实例被清理，新实例正常启动。
+- 清空 `%LOCALAPPDATA%\DSH WSL Shell\` 后首次启动正常，WebView2 自动登录并进入 DSH。
+
+已知限制 / 未覆盖：
+
+- 仅在 DSH 0.4.0-rc.1 上验证。壳依赖 `dsh web` 的输出格式（`dsh web: <url>?token=…`）与进程命令行，其它版本可能需要调整。
+- 仅在 x64 上构建；未提供 ARM64 原生产物。
+- 没有在关闭平铺窗口管理器的环境下验证初始 1280×840 尺寸与窗口记忆恢复。
+- 托盘菜单项的鼠标操作未自动化覆盖（使用标准 WinForms `NotifyIcon`；退出清理逻辑由 `--exit` 覆盖）。
+- 不包含自动更新、安装程序、代码签名。
+
+## 许可与声明
+
+- 本项目代码以 MIT 许可证发布，见 [LICENSE](LICENSE)。
+- Microsoft Edge WebView2 SDK 使用 Microsoft 的 BSD 风格许可，见 [third_party/webview2/LICENSE.txt](third_party/webview2/LICENSE.txt)。
+- 应用图标取自 DSH Web 前端；DeepSeek Harness、DeepSeek 的名称与图标归其权利人所有，不在 MIT 许可范围内。
+- 本项目是非官方的第三方工具，与 DeepSeek 没有关联，也不受其认可或赞助。详见 [NOTICE.md](NOTICE.md)。
+
+安全问题的报告方式见 [SECURITY.md](SECURITY.md)。

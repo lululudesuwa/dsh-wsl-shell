@@ -1,0 +1,22 @@
+# Build outputs (releases are produced by CI)
+dist/
+artifacts/
+*.zip
+
+# Runtime logs
+*.log
+
+# IDE / local settings
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+
+# Local tooling state
+.openviking/
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
