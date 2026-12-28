@@ -21,17 +21,50 @@
 - Windows 10 1809+ 或 Windows 11，x64。
 - Microsoft Edge WebView2 Runtime（Windows 11 自带；缺失时壳会提示并给出下载入口：<https://developer.microsoft.com/microsoft-edge/webview2/>）。
 - WSL2 中已安装并可使用 `dsh`（`dsh web` 可正常工作）。壳通过 `bash -lc` 执行启动命令；找不到 `dsh` 时会尝试加载 `~/.nvm/nvm.sh` 或 nvm 版本目录，非 nvm 安装可修改“启动命令”。
-- 构建只需要 Windows 自带的 .NET Framework 4.x 编译器（`csc.exe`），不需要 .NET SDK、Node 或 Visual Studio。
+- 构建只需要 Windows 自带的 .NET Framework 4.x 编译器（`csc.exe`），不需要 .NET SDK、Node 或 Visual Studio；只有生成安装包时才需要 Inno Setup 6.3+。
 
 ## 安装与运行
 
-1. 从 Releases 下载 `dsh-wsl-shell-<version>-windows-x64.zip`，或从源码构建（见下文）。
+每次发布在 Releases 中提供：
+
+| 文件 | 用途 |
+| --- | --- |
+| `dsh-wsl-shell-v<version>-windows-x64-setup.exe` | 推荐的 Windows 安装包（Inno Setup） |
+| `dsh-wsl-shell-v<version>-windows-x64.zip` | 便携版，解压即用 |
+| `SHA256SUMS.txt` | 上述两个文件的 SHA-256 校验和 |
+
+### 安装包（推荐）
+
+1. 从 Releases 下载 `dsh-wsl-shell-v<version>-windows-x64-setup.exe`。
+2. 运行安装程序：默认按当前用户安装到 `%LOCALAPPDATA%\Programs\DSH WSL Shell`，不需要管理员权限，也不会弹出 UAC；安装程序创建开始菜单快捷方式，可勾选创建桌面快捷方式，完成后可直接启动应用。
+3. 卸载：在 Windows“设置 → 应用 → 已安装的应用”中卸载 “DSH WSL Shell”，或运行 `%LOCALAPPDATA%\Programs\DSH WSL Shell\unins000.exe`。卸载不会删除 `%LOCALAPPDATA%\DSH WSL Shell\` 下的设置、日志与 WebView2 数据；需要彻底清理时手动删除该目录。
+4. 覆盖安装新版本时，安装程序会自动请求正在运行的壳从托盘正常退出（同时停止壳自己启动的 DSH），再替换文件；用户数据保持不变。
+
+静默安装 / 卸载（适合脚本）：
+
+```powershell
+.\dsh-wsl-shell-v<version>-windows-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+& "$env:LOCALAPPDATA\Programs\DSH WSL Shell\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+```
+
+### 便携版 zip
+
+1. 从 Releases 下载 `dsh-wsl-shell-v<version>-windows-x64.zip`。
 2. 解压到 Windows 本地目录，例如 `C:\Users\<你>\Apps\DSH WSL Shell\`。
 3. 双击 `DSH WSL Shell.exe`。
 
+### 校验下载
+
+`SHA256SUMS.txt` 每行是 `<sha256>  <文件名>`，可直接与 PowerShell 的结果比对：
+
+```powershell
+Get-FileHash .\dsh-wsl-shell-v<version>-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\dsh-wsl-shell-v<version>-windows-x64.zip -Algorithm SHA256
+```
+
 > 不要直接从 `\\wsl.localhost\...` 或网络共享运行 exe：Windows 会把网络位置的可执行文件当作外部来源，可能弹出安全警告，或导致自动化启动卡住。
 >
-> 可执行文件未做代码签名，从网络下载后首次运行可能出现 SmartScreen 提示，需要选择“更多信息 → 仍要运行”。
+> 安装包和可执行文件均未做代码签名，从网络下载后首次运行可能出现 SmartScreen 提示，需要选择“更多信息 → 仍要运行”。
 
 首次启动会显示启动页；DSH 就绪后自动进入界面（首次加载插件可能需要几十秒）。关闭窗口默认隐藏到托盘；托盘右键 →“退出”才会真正停止 DSH 并退出。
 
@@ -109,7 +142,30 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 
 脚本使用 `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe` 编译 `src\*.cs`（C# 5），嵌入 `ui\splash.html`、`ui\error.html`、`assets\app.ico`，然后把 WebView2 SDK 的 3 个 DLL 以及 README、LICENSE（作为 `LICENSE.txt`）、NOTICE.md、WebView2 许可文件复制到 `dist\`。每次构建都会清空重建 `dist\`。
 
-推送和 Pull Request 会触发 [.github/workflows/build.yml](.github/workflows/build.yml) 在 `windows-latest` 上构建并上传 zip；推送 `v*` 标签时还会自动创建 GitHub Release 并附上 zip。
+### 打包与发布
+
+`package.ps1` 会调用 `build.ps1`，校核 `src\AssemblyInfo.cs` 的版本号与 `CHANGELOG.md` 对应小节，然后在 `artifacts\` 生成：
+
+- `dsh-wsl-shell-v<version>-windows-x64.zip`：便携版；
+- `dsh-wsl-shell-v<version>-windows-x64-setup.exe`：按用户安装的 Inno Setup 安装包；
+- `SHA256SUMS.txt`：上述文件的 SHA-256 校验和；
+- `release-notes.md`：包含下载说明与 CHANGELOG 章节的发布说明。
+
+在 Windows PowerShell 中：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
+```
+
+在 WSL 中：`./package.sh`。生成安装包需要 Inno Setup 6.3+ 的 `ISCC.exe`（默认安装位置、`PATH`、`-IsccPath` 或 `ISCC_PATH` 均可）；只用 `-SkipInstaller` 可以只生成便携 zip，`-SkipBuild` 复用现有 `dist\`，`-ExpectedTag vX.Y.Z` 会额外校验标签与版本号一致。
+
+发布新版本的步骤：
+
+1. 同步更新 `src\AssemblyInfo.cs` 的 `AssemblyVersion`、`AssemblyFileVersion`、`AssemblyInformationalVersion` 和 `CHANGELOG.md` 的 `## [version] - YYYY-MM-DD` 小节（清空 `[Unreleased]`）。
+2. 运行 `package.ps1` 本地验证产物，或用 `-ExpectedTag vX.Y.Z` 检查标签与版本一致。
+3. 提交改动，创建签名标签 `vX.Y.Z`，推送 `main` 与标签。
+
+推送和 Pull Request 会触发 [.github/workflows/build.yml](.github/workflows/build.yml) 在 `windows-latest` 上打包并上传 zip、安装包、校验和与发布说明；推送 `v*` 标签时还会校验标签与版本号、`CHANGELOG.md` 小节是否存在且 `[Unreleased]` 已清空，然后自动创建 GitHub Release，附上 zip、安装包和 `SHA256SUMS.txt`，发布说明取自 `CHANGELOG.md`。重复运行同一标签的工作流会覆盖更新已有 Release 的资产与说明。
 
 ### 目录结构
 
@@ -119,9 +175,12 @@ dsh-wsl-shell/
 ├─ ui/                    启动页 / 错误页（嵌入资源，UTF-8）
 ├─ assets/                应用图标（来源见 NOTICE.md）
 ├─ third_party/webview2/  Microsoft.Web.WebView2 SDK 1.0.4402.50（DLL + LICENSE.txt）
-├─ build.ps1 / build.sh   构建脚本
+├─ build.ps1 / build.sh   应用构建脚本
+├─ package.ps1 / package.sh  打包与发布准备脚本
+├─ installer.iss          Inno Setup 安装包脚本
 ├─ .github/workflows/     CI 构建与标签发布
 ├─ dist/                  构建产物（git 忽略；Release 由 CI 打包）
+├─ artifacts/             打包产物（git 忽略）
 ├─ LICENSE                MIT（仅覆盖本项目代码）
 ├─ NOTICE.md              第三方组件与品牌资源声明
 ├─ CHANGELOG.md
@@ -140,6 +199,7 @@ dsh-wsl-shell/
 - `--settings` → 打开设置；缺少 `{port}` 的命令被拦截；无效命令保存 → 自动重启 → 错误页（退出码 127，含诊断输出）→“重试”再次尝试；改回默认命令 → 自动重启并加载 DSH。
 - 壳进程被强杀后再次启动：旧的壳 DSH 实例被清理，新实例正常启动。
 - 清空 `%LOCALAPPDATA%\DSH WSL Shell\` 后首次启动正常，WebView2 自动登录并进入 DSH。
+- 安装包 0.2.0 在本地验证：静默安装创建程序文件、开始菜单快捷方式与“设置 → 应用”卸载项；应用运行时覆盖安装会请求壳正常退出并替换文件；静默卸载移除程序文件、快捷方式与卸载项，同时保留 `%LOCALAPPDATA%\DSH WSL Shell\` 下的设置、日志与 WebView2 数据。
 
 已知限制 / 未覆盖：
 
@@ -147,7 +207,7 @@ dsh-wsl-shell/
 - 仅在 x64 上构建；未提供 ARM64 原生产物。
 - 没有在关闭平铺窗口管理器的环境下验证初始 1280×840 尺寸与窗口记忆恢复。
 - 托盘菜单项的鼠标操作未自动化覆盖（使用标准 WinForms `NotifyIcon`；退出清理逻辑由 `--exit` 覆盖）。
-- 不包含自动更新、安装程序、代码签名。
+- 不包含自动更新；安装包与可执行文件均未做代码签名。
 
 ## 许可与声明
 

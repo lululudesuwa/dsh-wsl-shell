@@ -19,3 +19,7 @@
 ## .NET Framework
 
 - 构建时使用 Windows 自带的 .NET Framework 4.x 编译器（`csc.exe`），程序运行在系统自带的 .NET Framework 4.x 上；发布包不包含 .NET Framework 运行时。
+
+## Inno Setup
+
+- 仅构建时用于生成 Windows 安装包（`installer.iss`），不随程序分发。Inno Setup 由其作者按自己的许可发布，见 <https://jrsoftware.org/isinfo.php>。

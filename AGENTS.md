@@ -3,12 +3,15 @@
 ## 目录职责
 
 - `src/*.cs`：全部 C# 源码（C# 5、WinForms、WebView2）。
-- `build.ps1` / `build.sh`：构建脚本，生成 `dist/`。
+- `build.ps1` / `build.sh`：应用构建脚本，生成 `dist/`。
+- `package.ps1` / `package.sh`：打包与发布准备脚本，调用 `build.ps1` 并生成 `artifacts/`（便携 zip、安装包、`SHA256SUMS.txt`、`release-notes.md`）。
+- `installer.iss`：Inno Setup 安装包脚本（按用户安装、无管理员权限；由 `package.ps1` 传入版本号构建）。
 - `ui/*.html`、`assets/app.ico`：嵌入资源；占位符与页面逻辑在 `src/WebPages.cs`。
 - `assets/icon-512.png`、`assets/app.ico`：图标源文件与生成的多尺寸 ico；图标来源与许可说明在根目录 `NOTICE.md`。
 - `third_party/webview2/`：Microsoft.Web.WebView2 SDK 1.0.4402.50 的 3 个 DLL 与 `LICENSE.txt`。
 - `.github/workflows/build.yml`：CI；push / PR 构建，推送 `v*` 标签时自动创建 GitHub Release。
 - `dist/`：本地产物，已被 `.gitignore` 忽略；不要手动提交或修改，Release 由 CI 打包。
+- `artifacts/`：打包产物，同样被忽略；发布资产由 `package.ps1`/CI 生成。
 - 运行时数据在 `%LOCALAPPDATA%\DSH WSL Shell\`（`settings.json`、`logs\shell.log`、`WebView2\`），不在项目目录内。
 - 项目固定放在 `~/projects/dsh-wsl-shell`。
 
@@ -26,14 +29,24 @@ Windows PowerShell 中：
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
+打包（生成 zip + 安装包 + 校验和 + 发布说明；需要 Inno Setup 6.3+，或加 `-SkipInstaller` 只出 zip）：
+
+```bash
+./package.sh
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
+```
+
 编译器是 Windows 自带的 `csc.exe`（.NET Framework 4.x），语言版本是 **C# 5**：不要使用字符串插值、`?.`、`nameof`、表达式体成员、`out var`、模式匹配等 C# 6+ 语法。源码保持 UTF-8 无 BOM；构建已加 `/codepage:65001`。新增 `src/*.cs` 会被脚本自动纳入编译。
 
 ## 版本与发布
 
-- 版本号来源：`src/AssemblyInfo.cs` 的 `AssemblyVersion` / `AssemblyFileVersion` / `AssemblyInformationalVersion`，并同步更新 `CHANGELOG.md`。
+- 版本号来源：`src/AssemblyInfo.cs` 的 `AssemblyVersion`（`X.Y.Z.0`）/ `AssemblyFileVersion`（同上）/ `AssemblyInformationalVersion`（`X.Y.Z`，可带 `-prerelease`），并同步更新 `CHANGELOG.md` 的 `## [X.Y.Z] - YYYY-MM-DD` 小节；发布标签前 `[Unreleased]` 必须为空。`package.ps1` 会校验这些一致性。
 - 主分支是 `main`。发布前确认工作区干净、`./build.sh` 成功、验证清单通过。
 - GitHub 仓库的创建、remote 配置和推送由用户自己处理；除非用户明确要求，不要自行创建远端、添加 remote 或推送代码。
-- 建议的发布步骤：更新版本与 CHANGELOG → 提交 → 打签名的 `vX.Y.Z` 标签 → 推送 `main` 与标签。推送 `v*` 标签后，工作流会构建并创建 Release，资产名为 `dsh-wsl-shell-vX.Y.Z-windows-x64.zip`。
+- 建议的发布步骤：更新版本与 CHANGELOG → 运行 `./package.sh` 验证 → 提交 → 打签名的 `vX.Y.Z` 标签 → 推送 `main` 与标签。推送 `v*` 标签后，工作流会校验标签与版本号/CHANGELOG，构建并创建（或覆盖更新）GitHub Release，资产名为 `dsh-wsl-shell-vX.Y.Z-windows-x64.zip`、`dsh-wsl-shell-vX.Y.Z-windows-x64-setup.exe` 与 `SHA256SUMS.txt`，发布说明来自 `CHANGELOG.md`。
 - 许可证：MIT（仅覆盖本项目代码）；第三方组件与 DSH 图标声明见 `NOTICE.md`。不要删除许可文件；`build.ps1` 会把它们复制进 `dist\`。
 - 提交身份由启动环境注入（agent 使用 `lulu-superagent` 并启用 SSH 签名）；不要改全局 git 配置，也不要在仓库里覆盖 `user.name` / `user.email` / 签名设置。
 
@@ -48,6 +61,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 主窗口和设置对话框都按系统 DPI 手动缩放到物理像素，不要改回依赖 WinForms 自动 DPI 缩放。
 - 不要提交 `dist/`、`*.zip`、日志或 `%LOCALAPPDATA%` 下的运行时数据。
 - 修改行为时同步更新 `README.md` 的功能/限制说明和 `CHANGELOG.md`。
+- 安装包行为由 Inno Setup 脚本 `installer.iss` 定义；更新/卸载时会请求运行中的壳 `--exit`，不删除用户数据目录。
 
 ## 常用修改位置
 
@@ -57,17 +71,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 - 启动页/错误页：`ui/splash.html`、`ui/error.html` + `src/WebPages.cs`
 - 配置默认值与持久化：`src/ShellSettings.cs`
 - 单实例、命令行参数：`src/Program.cs`
+- 安装包与打包发布：`installer.iss`、`package.ps1`、`.github/workflows/build.yml`
 
 ## 验证清单
 
 1. `./build.sh` 成功；`dist/` 包含 `DSH WSL Shell.exe`、3 个 WebView2 DLL、`NOTICE-WebView2.txt`、`NOTICE.md`、`LICENSE.txt`、`README.md`。
+   打包时 `./package.sh` 还应产出 `artifacts/` 下的 zip、setup exe、`SHA256SUMS.txt`、`release-notes.md`，且安装包静默安装/卸载正常（卸载不删除 `%LOCALAPPDATA%\DSH WSL Shell\` 下的用户数据）。
 2. 从 Windows 本地副本启动：日志出现 `DSH web is ready`，WebView2 进入已登录 DSH（不是登录/连接页）。
 3. 关闭窗口 → 进程仍在、壳 DSH 仍在监听；再次运行 exe → 仍只有一个进程且窗口回来。
 4. `--exit` → 进程与壳 DSH 都消失；用户自己启动的 DSH（无环境标记）仍在。
 5. 设置：缺少 `{port}` 的命令被拦截；无效命令保存 → 自动重启 → 错误页有诊断和“重试”；改回默认命令 → 自动重启正常。
 6. `grep -a 'token=' logs/shell.log` 只出现 `<redacted>`。
 7. 崩溃恢复：强杀壳进程后重新启动，旧的壳 DSH 被清理，新实例正常。
-8. 发布前：`git status --short` 干净（仅忽略的 `dist/`），`.github/workflows/build.yml` 语法正确，版本号与 CHANGELOG 一致。
+8. 发布前：`git status --short` 干净（仅忽略的 `dist/`、`artifacts/`），`.github/workflows/build.yml` 语法正确，版本号与 CHANGELOG 一致且 `[Unreleased]` 为空，`./package.sh -ExpectedTag vX.Y.Z` 通过。
 
 ## 环境注意
 

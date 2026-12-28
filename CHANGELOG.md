@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- 按用户安装的 Inno Setup 安装包（无需管理员权限）：安装到 `%LOCALAPPDATA%\Programs\DSH WSL Shell`，创建开始菜单快捷方式、可选桌面快捷方式，提供“设置 → 应用”卸载入口；升级或卸载前会自动请求正在运行的壳退出，不删除 `%LOCALAPPDATA%\DSH WSL Shell` 下的用户数据。
+- `package.ps1` / `package.sh` 统一打包脚本：校核版本号、标签和 CHANGELOG 一致性，生成便携 zip、安装包、`SHA256SUMS.txt` 与 `release-notes.md`。
+- 发布流程增加标签与版本一致性校验、`[Unreleased]` 暂存检查、SHA-256 校验和、基于 CHANGELOG 的发布说明。
+
+### Changed
+
+- 发布资产统一为 `dsh-wsl-shell-v<version>-windows-x64.zip`、`dsh-wsl-shell-v<version>-windows-x64-setup.exe` 与 `SHA256SUMS.txt`；分支与 Pull Request 构建也会产出安装包和校验和。
+- 标签发布可重复运行：已有 GitHub Release 会覆盖上传资产并更新发布说明，不再因重复运行失败。
+- 更新 GitHub Actions 依赖到 `actions/checkout@v5` 与 `actions/upload-artifact@v5`。
+
 ## [0.1.0] - 2026-12-28
 
 首个可发布版本。

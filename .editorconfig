@@ -10,10 +10,17 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 4
 
+[*.ps1]
+charset = utf-8-bom
+
 [*.{html,css,js,json,yml,yaml,md}]
 indent_style = space
 indent_size = 2
 
 [*.sh]
+indent_style = space
+indent_size = 2
+
+[*.iss]
 indent_style = space
 indent_size = 2
