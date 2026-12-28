@@ -8,12 +8,14 @@
 
 ### Added
 
+- 应用内集成标题栏（`src/TitleBar.cs`）：去掉系统标题栏色带，标题栏与启动页、错误页和 DSH 界面使用同一深色/浅色底色；显示应用图标与标题，提供悬停/按下/非激活状态的最小化、最大化/向下还原、关闭按钮，支持拖动、双击最大化/还原、原生窗口缩放、最大化工作区限制与高 DPI 缩放，并为按钮提供工具提示和可访问名称。
 - 按用户安装的 Inno Setup 安装包（无需管理员权限）：安装到 `%LOCALAPPDATA%\Programs\DSH WSL Shell`，创建开始菜单快捷方式、可选桌面快捷方式，提供“设置 → 应用”卸载入口；升级或卸载前会自动请求正在运行的壳退出，不删除 `%LOCALAPPDATA%\DSH WSL Shell` 下的用户数据。
 - `package.ps1` / `package.sh` 统一打包脚本：校核版本号、标签和 CHANGELOG 一致性，生成便携 zip、安装包、`SHA256SUMS.txt` 与 `release-notes.md`。
 - 发布流程增加标签与版本一致性校验、`[Unreleased]` 暂存检查、SHA-256 校验和、基于 CHANGELOG 的发布说明。
 
 ### Changed
 
+- 调整深色主题主窗口背景与启动页/错误页配色为同一组中性深灰（`#191a1c` / `#202227`），使集成标题栏与页面内容无缝衔接。
 - 发布资产统一为 `dsh-wsl-shell-v<version>-windows-x64.zip`、`dsh-wsl-shell-v<version>-windows-x64-setup.exe` 与 `SHA256SUMS.txt`；分支与 Pull Request 构建也会产出安装包和校验和。
 - 标签发布可重复运行：已有 GitHub Release 会覆盖上传资产并更新发布说明，不再因重复运行失败。
 - 更新 GitHub Actions 依赖到 `actions/checkout@v5` 与 `actions/upload-artifact@v5`。

@@ -5,8 +5,22 @@ namespace DshWslShell
 {
     internal static class NativeMethods
     {
+        public const int WM_NCLBUTTONDOWN = 0x00A1;
+        public const int WM_SYSCOMMAND = 0x0112;
+        public const int HTCAPTION = 2;
+        public const int SC_MINIMIZE = 0xF020;
+        public const int SC_MAXIMIZE = 0xF030;
+        public const int SC_RESTORE = 0xF120;
+        public const int SC_MOVE = 0xF010;
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        [DllImport("user32.dll")]
+        public static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll")]
         public static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -17,11 +31,16 @@ namespace DshWslShell
         [DllImport("user32.dll")]
         public static extern bool IsIconic(IntPtr hWnd);
 
-        public static void SetDarkTitleBar(IntPtr hwnd, bool dark)
+        public static void ApplyWindowChrome(IntPtr hwnd, bool dark)
         {
             if (hwnd == IntPtr.Zero) return;
             try
             {
+                int corner = 2;
+                DwmSetWindowAttribute(hwnd, 33, ref corner, sizeof(int));
+                int border = unchecked((int)0xFFFFFFFE);
+                DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));
+
                 int value = dark ? 1 : 0;
                 int result = DwmSetWindowAttribute(hwnd, 20, ref value, sizeof(int));
                 if (result != 0)

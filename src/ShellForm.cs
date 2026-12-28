@@ -18,6 +18,7 @@ namespace DshWslShell
         private readonly ShellSettings _settings;
         private readonly DshServer _server;
         private readonly WebView2 _web;
+        private TitleBar _titleBar;
         private NotifyIcon _tray;
         private ContextMenuStrip _trayMenu;
         private ToolStripMenuItem _restartItem;
@@ -48,6 +49,9 @@ namespace DshWslShell
 
             Text = AppTitle;
             Icon = _appIcon;
+            FormBorderStyle = FormBorderStyle.None;
+            MaximizeBox = true;
+            MinimizeBox = true;
             // The main form only hosts a DPI-aware WebView2; its own bounds are
             // scaled explicitly below so DIP measurements stay predictable.
             AutoScaleMode = AutoScaleMode.None;
@@ -62,6 +66,9 @@ namespace DshWslShell
             _web.Dock = DockStyle.Fill;
             _web.DefaultBackgroundColor = ThemeBackground();
             Controls.Add(_web);
+            _titleBar = new TitleBar(this, _appIcon, _dark, _scale);
+            Controls.Add(_titleBar);
+            _titleBar.BringToFront();
 
             BuildTray();
             ApplyInitialPlacement();
@@ -80,7 +87,39 @@ namespace DshWslShell
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            NativeMethods.SetDarkTitleBar(Handle, _dark);
+            NativeMethods.ApplyWindowChrome(Handle, _dark);
+            UpdateMaximizedBounds();
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.Style |= 0x00020000; // WS_MINIMIZEBOX
+                cp.Style |= 0x00010000; // WS_MAXIMIZEBOX
+                cp.Style |= 0x00040000; // WS_THICKFRAME
+                cp.Style |= 0x00080000; // WS_SYSMENU
+                return cp;
+            }
+        }
+
+        internal void UpdateMaximizedBounds()
+        {
+            if (Handle != IntPtr.Zero)
+            {
+                MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == NativeMethods.WM_SYSCOMMAND &&
+                (((int)m.WParam) & 0xFFF0) == NativeMethods.SC_MAXIMIZE)
+            {
+                UpdateMaximizedBounds();
+            }
+            base.WndProc(ref m);
         }
 
         private static Icon LoadAppIcon()
@@ -100,7 +139,7 @@ namespace DshWslShell
 
         private Color ThemeBackground()
         {
-            return _dark ? Color.FromArgb(17, 20, 24) : Color.FromArgb(244, 245, 247);
+            return _dark ? Color.FromArgb(25, 26, 28) : Color.FromArgb(244, 245, 247);
         }
 
         private static float GetSystemScale()
