@@ -67,13 +67,14 @@ namespace DshWslShell
             StartPosition = FormStartPosition.CenterScreen;
 
             _web = new WebView2();
-            _web.Dock = DockStyle.Fill;
+            _web.Dock = DockStyle.None;
             _web.DefaultBackgroundColor = ThemeBackground();
             Controls.Add(_web);
             _titleBar = new TitleBar(this, _appIcon, _dark, _scale);
             Controls.Add(_titleBar);
             _titleBar.BringToFront();
             _titleBar.SettingsRequested += delegate { OpenSettings(); };
+            LayoutContent();
 
             BuildTray();
             ApplyInitialPlacement();
@@ -107,6 +108,21 @@ namespace DshWslShell
                 cp.Style |= 0x00080000; // WS_SYSMENU
                 return cp;
             }
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            LayoutContent();
+        }
+
+        private void LayoutContent()
+        {
+            if (_web == null || _titleBar == null) return;
+            int top = _titleBar.Height;
+            int height = ClientSize.Height - top;
+            if (height < 0) height = 0;
+            _web.Bounds = new Rectangle(0, top, ClientSize.Width, height);
         }
 
         internal void UpdateMaximizedBounds()
