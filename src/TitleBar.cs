@@ -42,6 +42,7 @@ namespace DshWslShell
         private readonly int _settingsButtonWidth;
         private int _controlsLeft;
         private bool _mouseDown;
+        private bool _nativeMove;
         private Point _dragStart;
         private int _lastClickTick;
         private Point _lastClickPoint;
@@ -120,6 +121,11 @@ namespace DshWslShell
         }
 
         public event EventHandler SettingsRequested;
+
+        public bool IsInteracting
+        {
+            get { return _mouseDown || _nativeMove; }
+        }
 
         private int Scale(int value)
         {
@@ -241,11 +247,19 @@ namespace DshWslShell
             _mouseDown = false;
             Capture = false;
             NativeMethods.ReleaseCapture();
-            NativeMethods.SendMessage(
-                _form.Handle,
-                NativeMethods.WM_SYSCOMMAND,
-                (IntPtr)(NativeMethods.SC_MOVE | NativeMethods.HTCAPTION),
-                IntPtr.Zero);
+            _nativeMove = true;
+            try
+            {
+                NativeMethods.SendMessage(
+                    _form.Handle,
+                    NativeMethods.WM_SYSCOMMAND,
+                    (IntPtr)(NativeMethods.SC_MOVE | NativeMethods.HTCAPTION),
+                    IntPtr.Zero);
+            }
+            finally
+            {
+                _nativeMove = false;
+            }
         }
 
         protected override void OnMouseUp(MouseEventArgs e)

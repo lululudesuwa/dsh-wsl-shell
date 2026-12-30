@@ -30,6 +30,7 @@ namespace DshWslShell
         private readonly bool _dark;
         private readonly bool _openSettingsOnLaunch;
         private readonly float _scale;
+        private readonly System.Windows.Forms.Timer _titleBarTimer;
         private bool _exiting;
         private bool _webReady;
         private string _pendingNavigationUrl;
@@ -71,10 +72,15 @@ namespace DshWslShell
             _web.DefaultBackgroundColor = ThemeBackground();
             Controls.Add(_web);
             _titleBar = new TitleBar(this, _appIcon, _dark, _scale);
+            _titleBar.Dock = DockStyle.None;
             Controls.Add(_titleBar);
-            _titleBar.BringToFront();
             _titleBar.SettingsRequested += delegate { OpenSettings(); };
+            _titleBar.Visible = false;
             LayoutContent();
+            _titleBarTimer = new System.Windows.Forms.Timer();
+            _titleBarTimer.Interval = 60;
+            _titleBarTimer.Tick += OnTitleBarTimerTick;
+            _titleBarTimer.Start();
 
             BuildTray();
             ApplyInitialPlacement();
@@ -119,10 +125,42 @@ namespace DshWslShell
         private void LayoutContent()
         {
             if (_web == null || _titleBar == null) return;
-            int top = _titleBar.Height;
-            int height = ClientSize.Height - top;
-            if (height < 0) height = 0;
-            _web.Bounds = new Rectangle(0, top, ClientSize.Width, height);
+            _web.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
+            _titleBar.Bounds = new Rectangle(0, 0, ClientSize.Width, _titleBar.Height);
+        }
+
+        private void OnTitleBarTimerTick(object sender, EventArgs e)
+        {
+            if (_exiting || !Visible || WindowState == FormWindowState.Minimized)
+            {
+                if (_titleBar.Visible) _titleBar.Visible = false;
+                return;
+            }
+            Point cursor = Cursor.Position;
+            if (!Bounds.Contains(cursor))
+            {
+                if (_titleBar.Visible && !_titleBar.IsInteracting) _titleBar.Visible = false;
+                return;
+            }
+            Point client = PointToClient(cursor);
+            int hotZone = (int)Math.Round(6 * _scale);
+            bool inHotZone = client.X >= 0 && client.X <= ClientSize.Width &&
+                             client.Y >= 0 && client.Y <= hotZone;
+            Rectangle barScreen = _titleBar.RectangleToScreen(_titleBar.ClientRectangle);
+            bool overBar = _titleBar.Visible && barScreen.Contains(cursor);
+            if (inHotZone || overBar || _titleBar.IsInteracting)
+            {
+                if (!_titleBar.Visible)
+                {
+                    _titleBar.Bounds = new Rectangle(0, 0, ClientSize.Width, _titleBar.Height);
+                    _titleBar.Visible = true;
+                    _titleBar.BringToFront();
+                }
+            }
+            else if (_titleBar.Visible)
+            {
+                _titleBar.Visible = false;
+            }
         }
 
         internal void UpdateMaximizedBounds()
@@ -770,6 +808,14 @@ namespace DshWslShell
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
+            try
+            {
+                _titleBarTimer.Stop();
+                _titleBarTimer.Dispose();
+            }
+            catch
+            {
+            }
             try
             {
                 _tray.Visible = false;
