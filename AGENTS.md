@@ -42,6 +42,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 
 编译器是 Windows 自带的 `csc.exe`（.NET Framework 4.x），语言版本是 **C# 5**：不要使用字符串插值、`?.`、`nameof`、表达式体成员、`out var`、模式匹配等 C# 6+ 语法。源码保持 UTF-8 无 BOM；构建已加 `/codepage:65001`。新增 `src/*.cs` 会被脚本自动纳入编译。
 
+`build.ps1` 等 PowerShell 脚本需同时兼容 Windows PowerShell 5.1 与 PowerShell 7（CI 使用 `pwsh`）。给 `csc.exe`/原生程序传参时不要手工加引号（PowerShell 7 会把引号原样传给原生程序，导致 `CS2021` 等路径错误），直接传参由 PowerShell 处理引号；`.ps1` 文件保留 UTF-8 BOM 以兼容中文与 Windows PowerShell 5.1。
+
 ## 版本与发布
 
 - 版本号来源：`src/AssemblyInfo.cs` 的 `AssemblyVersion`（`X.Y.Z.0`）/ `AssemblyFileVersion`（同上）/ `AssemblyInformationalVersion`（`X.Y.Z`，可带 `-prerelease`），并同步更新 `CHANGELOG.md` 的 `## [X.Y.Z] - YYYY-MM-DD` 小节；发布标签前 `[Unreleased]` 必须为空。`package.ps1` 会校验这些一致性。

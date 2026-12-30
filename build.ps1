@@ -51,18 +51,18 @@ $compilerArgs = @(
     '/platform:x64',
     '/optimize+',
     '/codepage:65001',
-    ('/win32icon:"' + (Join-Path $root 'assets\app.ico') + '"'),
-    ('/win32manifest:"' + (Join-Path $srcDir 'app.manifest') + '"'),
-    ('/out:"' + $exe + '"')
+    ('/win32icon:' + (Join-Path $root 'assets\app.ico')),
+    ('/win32manifest:' + (Join-Path $srcDir 'app.manifest')),
+    ('/out:' + $exe)
 )
 foreach ($reference in $references) {
-    $compilerArgs += ('/r:"' + $reference + '"')
+    $compilerArgs += ('/r:' + $reference)
 }
-$compilerArgs += ('/resource:"' + (Join-Path $root 'ui\splash.html') + '",Splash.html')
-$compilerArgs += ('/resource:"' + (Join-Path $root 'ui\error.html') + '",Error.html')
-$compilerArgs += ('/resource:"' + (Join-Path $root 'assets\app.ico') + '",AppIcon.ico')
+$compilerArgs += ('/resource:' + (Join-Path $root 'ui\splash.html') + ',Splash.html')
+$compilerArgs += ('/resource:' + (Join-Path $root 'ui\error.html') + ',Error.html')
+$compilerArgs += ('/resource:' + (Join-Path $root 'assets\app.ico') + ',AppIcon.ico')
 
-$sources = Get-ChildItem (Join-Path $srcDir '*.cs') | Sort-Object Name | ForEach-Object { '"' + $_.FullName + '"' }
+$sources = Get-ChildItem (Join-Path $srcDir '*.cs') | Sort-Object Name | ForEach-Object { $_.FullName }
 $compilerArgs += $sources
 
 & $csc $compilerArgs

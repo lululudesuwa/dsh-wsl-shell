@@ -20,6 +20,10 @@
 - 标签发布可重复运行：已有 GitHub Release 会覆盖上传资产并更新发布说明，不再因重复运行失败。
 - 更新 GitHub Actions 依赖到 `actions/checkout@v5` 与 `actions/upload-artifact@v5`。
 
+### Fixed
+
+- 修复 `build.ps1` 在 PowerShell 7 下给 `csc.exe` 参数手工加引号导致 `CS2021`、GitHub Actions 的 Package 步骤失败的问题；构建脚本现在同时兼容 Windows PowerShell 5.1 与 PowerShell 7，并已用 PowerShell 7 复跑完整打包与校验步骤。
+
 ## [0.1.0] - 2026-12-28
 
 首个可发布版本。
