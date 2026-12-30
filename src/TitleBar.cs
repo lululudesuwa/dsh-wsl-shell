@@ -20,14 +20,15 @@ namespace DshWslShell
     /// </summary>
     internal sealed class TitleBar : Control
     {
-        private const int BaseBarHeight = 26;
-        private const int BaseButtonWidth = 36;
-        private const int BaseSettingsButtonWidth = 34;
-        private const int BaseIconSize = 14;
+        private const int BaseBarHeight = 22;
+        private const int BaseButtonWidth = 32;
+        private const int BaseSettingsButtonWidth = 30;
+        private const int BaseIconSize = 12;
 
         private readonly Form _form;
         private readonly float _scale;
         private readonly Color _background;
+        private readonly Color _divider;
         private readonly Color _foreground;
         private readonly Color _inactiveForeground;
         private readonly Font _titleFont;
@@ -42,7 +43,6 @@ namespace DshWslShell
         private readonly int _settingsButtonWidth;
         private int _controlsLeft;
         private bool _mouseDown;
-        private bool _nativeMove;
         private Point _dragStart;
         private int _lastClickTick;
         private Point _lastClickPoint;
@@ -56,6 +56,7 @@ namespace DshWslShell
             _buttonWidth = Scale(BaseButtonWidth);
             _settingsButtonWidth = Scale(BaseSettingsButtonWidth);
             _background = dark ? Color.FromArgb(25, 26, 28) : Color.FromArgb(244, 245, 247);
+            _divider = dark ? Color.FromArgb(38, 41, 46) : Color.FromArgb(224, 227, 231);
             _foreground = dark ? Color.FromArgb(218, 223, 230) : Color.FromArgb(54, 60, 68);
             _inactiveForeground = dark ? Color.FromArgb(128, 134, 143) : Color.FromArgb(142, 148, 156);
 
@@ -72,7 +73,7 @@ namespace DshWslShell
             AccessibleRole = AccessibleRole.TitleBar;
             AccessibleName = "窗口标题栏";
 
-            _titleFont = new Font("Microsoft YaHei UI", 11.5f * _scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            _titleFont = new Font("Microsoft YaHei UI", 11f * _scale, FontStyle.Regular, GraphicsUnit.Pixel);
             _iconBitmap = CreateIconBitmap(icon, Scale(BaseIconSize));
 
             Color buttonForeground = dark ? Color.FromArgb(224, 228, 233) : Color.FromArgb(44, 48, 54);
@@ -122,11 +123,6 @@ namespace DshWslShell
 
         public event EventHandler SettingsRequested;
 
-        public bool IsInteracting
-        {
-            get { return _mouseDown || _nativeMove; }
-        }
-
         private int Scale(int value)
         {
             return (int)Math.Round(value * _scale);
@@ -158,7 +154,7 @@ namespace DshWslShell
             _maxButton.Bounds = new Rectangle(maxX, 0, _buttonWidth, _barHeight);
             int minX = maxX - _buttonWidth;
             _minButton.Bounds = new Rectangle(minX, 0, _buttonWidth, _barHeight);
-            int settingsX = minX - _settingsButtonWidth - Scale(4);
+            int settingsX = minX - _settingsButtonWidth - Scale(3);
             _settingsButton.Bounds = new Rectangle(settingsX, 0, _settingsButtonWidth, _barHeight);
             _controlsLeft = settingsX;
         }
@@ -176,7 +172,7 @@ namespace DshWslShell
             graphics.Clear(_background);
 
             int iconSize = Scale(BaseIconSize);
-            int left = Scale(10);
+            int left = Scale(8);
             if (_iconBitmap != null)
             {
                 Rectangle iconRect = new Rectangle(left, (_barHeight - iconSize) / 2, iconSize, iconSize);
@@ -185,8 +181,8 @@ namespace DshWslShell
                 graphics.DrawImage(_iconBitmap, iconRect);
             }
 
-            int textLeft = left + iconSize + Scale(6);
-            int textRight = _controlsLeft - Scale(8);
+            int textLeft = left + iconSize + Scale(5);
+            int textRight = _controlsLeft - Scale(6);
             if (textRight > textLeft)
             {
                 Rectangle textRect = new Rectangle(textLeft, 0, textRight - textLeft, _barHeight);
@@ -201,6 +197,10 @@ namespace DshWslShell
                     TextFormatFlags.EndEllipsis |
                     TextFormatFlags.NoPrefix |
                     TextFormatFlags.NoPadding);
+            }
+            using (Pen line = new Pen(_divider))
+            {
+                graphics.DrawLine(line, 0, Height - 1, Width, Height - 1);
             }
         }
 
@@ -247,19 +247,11 @@ namespace DshWslShell
             _mouseDown = false;
             Capture = false;
             NativeMethods.ReleaseCapture();
-            _nativeMove = true;
-            try
-            {
-                NativeMethods.SendMessage(
-                    _form.Handle,
-                    NativeMethods.WM_SYSCOMMAND,
-                    (IntPtr)(NativeMethods.SC_MOVE | NativeMethods.HTCAPTION),
-                    IntPtr.Zero);
-            }
-            finally
-            {
-                _nativeMove = false;
-            }
+            NativeMethods.SendMessage(
+                _form.Handle,
+                NativeMethods.WM_SYSCOMMAND,
+                (IntPtr)(NativeMethods.SC_MOVE | NativeMethods.HTCAPTION),
+                IntPtr.Zero);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -443,7 +435,7 @@ namespace DshWslShell
 
         private static Font CreateGlyphFont(float scale)
         {
-            return new Font(GetIconFontFamily(), 9f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            return new Font(GetIconFontFamily(), 8.5f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
         protected override void OnPaint(PaintEventArgs e)

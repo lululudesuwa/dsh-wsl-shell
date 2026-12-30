@@ -467,18 +467,16 @@ namespace DshWslShell
         private static void AppendCleanupScript(StringBuilder sb)
         {
             sb.AppendLine("old_pids=()");
-            sb.AppendLine("for d in /proc/[0-9]*; do");
-            sb.AppendLine("  [ -O \"$d\" ] || continue");
-            sb.AppendLine("  [ -r \"$d/environ\" ] || continue");
-            sb.AppendLine("  { tr '\\0' '\\n' < \"$d/environ\"; } 2>/dev/null | grep -qx '" + Marker + "' || continue");
-            sb.AppendLine("  cmd=$({ tr '\\0' ' ' < \"$d/cmdline\"; } 2>/dev/null)");
-            sb.AppendLine("  case \"$cmd\" in *\"bin/dsh web\"*) old_pids+=(\"${d#/proc/}\") ;; esac");
+            sb.AppendLine("for f in $(grep -alzxF '" + Marker + "' /proc/[0-9]*/environ 2>/dev/null); do");
+            sb.AppendLine("  p=${f#/proc/}");
+            sb.AppendLine("  p=${p%/environ}");
+            sb.AppendLine("  grep -qa 'bin/dsh web' \"/proc/$p/cmdline\" 2>/dev/null && old_pids+=(\"$p\")");
             sb.AppendLine("done");
             sb.AppendLine("if [ ${#old_pids[@]} -gt 0 ]; then");
             sb.AppendLine("  for p in \"${old_pids[@]}\"; do kill -INT \"$p\" 2>/dev/null || true; done");
             sb.AppendLine("  sleep 0.2");
             sb.AppendLine("  for p in \"${old_pids[@]}\"; do");
-            sb.AppendLine("    if [ -r \"/proc/$p/environ\" ] && { tr '\\0' '\\n' < \"/proc/$p/environ\"; } 2>/dev/null | grep -qx '" + Marker + "' && { tr '\\0' ' ' < \"/proc/$p/cmdline\"; } 2>/dev/null | grep -q 'bin/dsh web'; then");
+            sb.AppendLine("    if [ -r \"/proc/$p/environ\" ] && grep -qzxF '" + Marker + "' \"/proc/$p/environ\" 2>/dev/null && grep -qa 'bin/dsh web' \"/proc/$p/cmdline\" 2>/dev/null; then");
             sb.AppendLine("      kill -KILL \"$p\" 2>/dev/null || true");
             sb.AppendLine("    fi");
             sb.AppendLine("  done");

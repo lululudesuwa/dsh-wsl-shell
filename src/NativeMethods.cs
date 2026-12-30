@@ -12,6 +12,8 @@ namespace DshWslShell
         public const int SC_MAXIMIZE = 0xF030;
         public const int SC_RESTORE = 0xF120;
         public const int SC_MOVE = 0xF010;
+        public const uint SWP_NOZORDER = 0x0004;
+        public const uint SWP_NOACTIVATE = 0x0010;
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -30,6 +32,9 @@ namespace DshWslShell
 
         [DllImport("user32.dll")]
         public static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
 
         public static void ApplyWindowChrome(IntPtr hwnd, bool dark)
         {

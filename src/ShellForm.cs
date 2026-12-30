@@ -14,6 +14,8 @@ namespace DshWslShell
     internal sealed class ShellForm : Form
     {
         private const string AppTitle = "DSH WSL Shell";
+        private const int WM_SIZE = 0x0005;
+        private const int WM_WINDOWPOSCHANGED = 0x0047;
 
         private readonly ShellSettings _settings;
         private readonly DshServer _server;
@@ -30,12 +32,12 @@ namespace DshWslShell
         private readonly bool _dark;
         private readonly bool _openSettingsOnLaunch;
         private readonly float _scale;
-        private readonly System.Windows.Forms.Timer _titleBarTimer;
         private bool _exiting;
         private bool _webReady;
         private string _pendingNavigationUrl;
         private string _pendingFailureMessage;
         private string _pendingFailureDetail;
+        private bool _clampingMaximized;
 
         public ShellForm(ShellSettings settings, EventWaitHandle activateEvent, EventWaitHandle exitEvent, bool openSettingsOnLaunch)
         {
@@ -75,12 +77,7 @@ namespace DshWslShell
             _titleBar.Dock = DockStyle.None;
             Controls.Add(_titleBar);
             _titleBar.SettingsRequested += delegate { OpenSettings(); };
-            _titleBar.Visible = false;
             LayoutContent();
-            _titleBarTimer = new System.Windows.Forms.Timer();
-            _titleBarTimer.Interval = 60;
-            _titleBarTimer.Tick += OnTitleBarTimerTick;
-            _titleBarTimer.Start();
 
             BuildTray();
             ApplyInitialPlacement();
@@ -116,51 +113,21 @@ namespace DshWslShell
             }
         }
 
-        protected override void OnLayout(LayoutEventArgs levent)
+        protected override void OnResize(EventArgs e)
         {
-            base.OnLayout(levent);
+            base.OnResize(e);
             LayoutContent();
         }
 
         private void LayoutContent()
         {
             if (_web == null || _titleBar == null) return;
-            _web.Bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height);
-            _titleBar.Bounds = new Rectangle(0, 0, ClientSize.Width, _titleBar.Height);
-        }
-
-        private void OnTitleBarTimerTick(object sender, EventArgs e)
-        {
-            if (_exiting || !Visible || WindowState == FormWindowState.Minimized)
-            {
-                if (_titleBar.Visible) _titleBar.Visible = false;
-                return;
-            }
-            Point cursor = Cursor.Position;
-            if (!Bounds.Contains(cursor))
-            {
-                if (_titleBar.Visible && !_titleBar.IsInteracting) _titleBar.Visible = false;
-                return;
-            }
-            Point client = PointToClient(cursor);
-            int hotZone = (int)Math.Round(6 * _scale);
-            bool inHotZone = client.X >= 0 && client.X <= ClientSize.Width &&
-                             client.Y >= 0 && client.Y <= hotZone;
-            Rectangle barScreen = _titleBar.RectangleToScreen(_titleBar.ClientRectangle);
-            bool overBar = _titleBar.Visible && barScreen.Contains(cursor);
-            if (inHotZone || overBar || _titleBar.IsInteracting)
-            {
-                if (!_titleBar.Visible)
-                {
-                    _titleBar.Bounds = new Rectangle(0, 0, ClientSize.Width, _titleBar.Height);
-                    _titleBar.Visible = true;
-                    _titleBar.BringToFront();
-                }
-            }
-            else if (_titleBar.Visible)
-            {
-                _titleBar.Visible = false;
-            }
+            int barHeight = _titleBar.Height;
+            int contentHeight = Math.Max(0, ClientSize.Height - barHeight);
+            Rectangle webBounds = new Rectangle(0, barHeight, ClientSize.Width, contentHeight);
+            Rectangle barBounds = new Rectangle(0, 0, ClientSize.Width, barHeight);
+            if (_web.Bounds != webBounds) _web.Bounds = webBounds;
+            if (_titleBar.Bounds != barBounds) _titleBar.Bounds = barBounds;
         }
 
         internal void UpdateMaximizedBounds()
@@ -179,6 +146,30 @@ namespace DshWslShell
                 UpdateMaximizedBounds();
             }
             base.WndProc(ref m);
+            if (!_clampingMaximized && WindowState == FormWindowState.Maximized &&
+                (m.Msg == WM_SIZE || m.Msg == WM_WINDOWPOSCHANGED))
+            {
+                Rectangle working = Screen.FromHandle(Handle).WorkingArea;
+                if (Bounds != working)
+                {
+                    _clampingMaximized = true;
+                    try
+                    {
+                        NativeMethods.SetWindowPos(
+                            Handle,
+                            IntPtr.Zero,
+                            working.Left,
+                            working.Top,
+                            working.Width,
+                            working.Height,
+                            NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
+                    }
+                    finally
+                    {
+                        _clampingMaximized = false;
+                    }
+                }
+            }
         }
 
         private static Icon LoadAppIcon()
@@ -323,6 +314,8 @@ namespace DshWslShell
                 core.Settings.IsSwipeNavigationEnabled = false;
                 core.Settings.AreBrowserAcceleratorKeysEnabled = true;
                 core.Settings.IsWebMessageEnabled = true;
+                core.Settings.IsGeneralAutofillEnabled = false;
+                core.Settings.IsPasswordAutosaveEnabled = false;
 
                 core.NavigationStarting += OnNavigationStarting;
                 core.NavigationCompleted += OnNavigationCompleted;
@@ -808,14 +801,6 @@ namespace DshWslShell
 
         private void OnFormClosed(object sender, FormClosedEventArgs e)
         {
-            try
-            {
-                _titleBarTimer.Stop();
-                _titleBarTimer.Dispose();
-            }
-            catch
-            {
-            }
             try
             {
                 _tray.Visible = false;

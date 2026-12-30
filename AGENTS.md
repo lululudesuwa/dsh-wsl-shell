@@ -56,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 ## 约束
 
 - **GlazeWM 平铺**：主窗口的位置和大小由窗口管理器决定。不要把 `MinimumSize` 调大（当前 360×280 DIP），不要加自定义全屏或主动改窗口边框/尺寸去对抗平铺。只有没有窗口管理器接管时才使用初始尺寸与窗口记忆；恢复记忆时要把越界窗口收回到屏幕工作区。
-- **集成标题栏**：主窗口不要改回系统标题栏；标题栏为鼠标移到窗口顶部才显示的自动隐藏浮层，默认隐藏且不得占用 WebView2 的高度。标题栏底色与 `ThemeBackground()`、启动页/错误页深色背景保持一致。窗口按钮、拖动、双击最大化、最小化/关闭到托盘和最大化工作区限制由 `src/TitleBar.cs` 与 `src/ShellForm.cs` 共同维护；改动窗口样式后必须验证 GlazeWM 仍能正常平铺。
+- **集成标题栏**：主窗口不要改回系统标题栏；使用常驻细标题栏（22 DIP），WebView2 必须完整显示在标题栏下方，标题栏不得覆盖 WebView 内容。标题栏底色与 `ThemeBackground()`、启动页/错误页深色背景保持一致，底部保留 1px 细分隔线。窗口按钮、拖动、双击最大化、最小化/关闭到托盘和最大化工作区限制由 `src/TitleBar.cs` 与 `src/ShellForm.cs` 共同维护；改动窗口样式后必须验证 GlazeWM 仍能正常平铺，且最大化/全屏不覆盖任务栏。
 - **token 保密**：DSH 输出进入日志、诊断尾部、错误页之前必须经过 `Log.Redact`；登录 URL 只保存在内存中，不写文件、不进日志。
 - **只杀自己启动的 DSH**：按启动脚本打印的 PID 发信号，并在 WSL 内核对 `/proc/<pid>/cmdline` 含 `dsh`；清理遗留实例时还要匹配环境变量 `DSH_WSL_SHELL_INSTANCE=1`，不能结束用户在 tmux 里另开的 DSH。
 - 启动脚本由 C# 生成后以 base64 送进 WSL；写入时用 `\n`，`BashPipe` 已统一 CRLF，不要绕过它。
@@ -84,7 +84,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
    打包时 `./package.sh` 还应产出 `artifacts/` 下的 zip、setup exe、`SHA256SUMS.txt`、`release-notes.md`，且安装包静默安装/卸载正常（卸载不删除 `%LOCALAPPDATA%\DSH WSL Shell\` 下的用户数据）。
 2. 从 Windows 本地副本启动：日志出现 `DSH web is ready`，WebView2 进入已登录 DSH（不是登录/连接页）。
 3. 关闭窗口 → 进程仍在、壳 DSH 仍在监听；再次运行 exe → 仍只有一个进程且窗口回来。
-   集成标题栏：默认隐藏、WebView2 铺满窗口；鼠标移到窗口顶部显示，移开隐藏；拖动（浮动模式）、双击最大化/还原、最小化/还原按钮、关闭按钮、再次运行 exe 唤回均正常；GlazeWM 平铺下窗口仍正常占满 tile；最大化不覆盖屏幕工作区外的任务栏/顶栏。
+   集成标题栏：常驻显示且 WebView2 完整位于标题栏下方；拖动（浮动模式）、双击最大化/还原、最小化/还原按钮、关闭按钮、再次运行 exe 唤回均正常；GlazeWM 平铺下窗口仍正常占满 tile；窗口最大化及 GlazeWM fullscreen 切换后不覆盖工作区外的任务栏/顶栏。
 4. `--exit` → 进程与壳 DSH 都消失；用户自己启动的 DSH（无环境标记）仍在。
 5. 设置：缺少 `{port}` 的命令被拦截；无效命令保存 → 自动重启 → 错误页有诊断和“重试”；改回默认命令 → 自动重启正常。
 6. `grep -a 'token=' logs/shell.log` 只出现 `<redacted>`。
