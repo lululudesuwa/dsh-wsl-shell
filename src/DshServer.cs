@@ -243,8 +243,9 @@ namespace DshWslShell
             if (e.Data == null) return;
             Process proc = sender as Process;
             string line = StripAnsi(e.Data);
-            AppendTail(Log.Redact(line));
-            Log.Info("dsh: " + Log.Redact(line));
+            string redacted = Log.Redact(line);
+            AppendTail(redacted);
+            Log.Info("dsh: " + redacted);
             HandleLine(proc, line);
         }
 
@@ -252,8 +253,9 @@ namespace DshWslShell
         {
             if (e.Data == null) return;
             string line = StripAnsi(e.Data);
-            AppendTail(Log.Redact(line));
-            Log.Info("dsh[stderr]: " + Log.Redact(line));
+            string redacted = Log.Redact(line);
+            AppendTail(redacted);
+            Log.Info("dsh[stderr]: " + redacted);
         }
 
         private void HandleLine(Process proc, string line)
@@ -429,10 +431,7 @@ namespace DshWslShell
             sb.AppendLine("  done");
             sb.AppendLine("fi");
             sb.AppendLine("# Stop previous DSH Web hosts owned by this shell (crash/restart leftovers).");
-            AppendCleanupLoop(sb, "INT");
-            sb.AppendLine("sleep 0.2");
-            AppendCleanupLoop(sb, "KILL");
-            sb.AppendLine("sleep 0.3");
+            AppendCleanupScript(sb);
             sb.AppendLine("export " + Marker);
             sb.AppendLine("echo \"" + PidPrefix + "$$\"");
 
@@ -465,15 +464,26 @@ namespace DshWslShell
             return sb.ToString();
         }
 
-        private static void AppendCleanupLoop(StringBuilder sb, string signal)
+        private static void AppendCleanupScript(StringBuilder sb)
         {
+            sb.AppendLine("old_pids=()");
             sb.AppendLine("for d in /proc/[0-9]*; do");
             sb.AppendLine("  [ -O \"$d\" ] || continue");
             sb.AppendLine("  [ -r \"$d/environ\" ] || continue");
             sb.AppendLine("  { tr '\\0' '\\n' < \"$d/environ\"; } 2>/dev/null | grep -qx '" + Marker + "' || continue");
             sb.AppendLine("  cmd=$({ tr '\\0' ' ' < \"$d/cmdline\"; } 2>/dev/null)");
-            sb.AppendLine("  case \"$cmd\" in *\"bin/dsh web\"*) kill -" + signal + " \"${d#/proc/}\" 2>/dev/null || true ;; esac");
+            sb.AppendLine("  case \"$cmd\" in *\"bin/dsh web\"*) old_pids+=(\"${d#/proc/}\") ;; esac");
             sb.AppendLine("done");
+            sb.AppendLine("if [ ${#old_pids[@]} -gt 0 ]; then");
+            sb.AppendLine("  for p in \"${old_pids[@]}\"; do kill -INT \"$p\" 2>/dev/null || true; done");
+            sb.AppendLine("  sleep 0.2");
+            sb.AppendLine("  for p in \"${old_pids[@]}\"; do");
+            sb.AppendLine("    if [ -r \"/proc/$p/environ\" ] && { tr '\\0' '\\n' < \"/proc/$p/environ\"; } 2>/dev/null | grep -qx '" + Marker + "' && { tr '\\0' ' ' < \"/proc/$p/cmdline\"; } 2>/dev/null | grep -q 'bin/dsh web'; then");
+            sb.AppendLine("      kill -KILL \"$p\" 2>/dev/null || true");
+            sb.AppendLine("    fi");
+            sb.AppendLine("  done");
+            sb.AppendLine("  sleep 0.2");
+            sb.AppendLine("fi");
         }
 
         private static List<int> BuildPortCandidates(int startingPort)

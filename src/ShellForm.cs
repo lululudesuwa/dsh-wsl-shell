@@ -31,6 +31,10 @@ namespace DshWslShell
         private readonly bool _openSettingsOnLaunch;
         private readonly float _scale;
         private bool _exiting;
+        private bool _webReady;
+        private string _pendingNavigationUrl;
+        private string _pendingFailureMessage;
+        private string _pendingFailureDetail;
 
         public ShellForm(ShellSettings settings, EventWaitHandle activateEvent, EventWaitHandle exitEvent, bool openSettingsOnLaunch)
         {
@@ -69,6 +73,7 @@ namespace DshWslShell
             _titleBar = new TitleBar(this, _appIcon, _dark, _scale);
             Controls.Add(_titleBar);
             _titleBar.BringToFront();
+            _titleBar.SettingsRequested += delegate { OpenSettings(); };
 
             BuildTray();
             ApplyInitialPlacement();
@@ -247,6 +252,9 @@ namespace DshWslShell
 
         private async void OnFormLoad(object sender, EventArgs e)
         {
+            // Start the WSL host immediately; WebView2 initialization below runs
+            // in parallel with DSH's own startup instead of delaying it.
+            StartServer();
             try
             {
                 string userDataFolder = Path.Combine(Log.DataDirectory, "WebView2");
@@ -268,8 +276,26 @@ namespace DshWslShell
                 core.WebMessageReceived += OnWebMessageReceived;
                 core.ProcessFailed += OnProcessFailed;
 
-                ShowSplash("正在通过 WSL 启动 DSH…");
-                StartServer();
+                _webReady = true;
+                if (!string.IsNullOrEmpty(_pendingNavigationUrl))
+                {
+                    string url = _pendingNavigationUrl;
+                    _pendingNavigationUrl = null;
+                    Log.Info("opening DSH UI in WebView2");
+                    core.Navigate(url);
+                }
+                else if (!string.IsNullOrEmpty(_pendingFailureMessage))
+                {
+                    string message = _pendingFailureMessage;
+                    string detail = _pendingFailureDetail;
+                    _pendingFailureMessage = null;
+                    _pendingFailureDetail = null;
+                    ShowError("DSH 启动失败", message, detail);
+                }
+                else
+                {
+                    ShowSplash("正在通过 WSL 启动 DSH…");
+                }
                 if (_openSettingsOnLaunch)
                 {
                     BeginInvoke((Action)OpenSettings);
@@ -312,6 +338,13 @@ namespace DshWslShell
         {
             if (_web.CoreWebView2 == null)
             {
+                if (!_webReady)
+                {
+                    _pendingNavigationUrl = null;
+                    _pendingFailureMessage = message;
+                    _pendingFailureDetail = detail;
+                    return;
+                }
                 MessageBox.Show(this, message + "\n\n" + detail, AppTitle, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
@@ -322,6 +355,9 @@ namespace DshWslShell
         private void StartServer()
         {
             if (_exiting) return;
+            _pendingNavigationUrl = null;
+            _pendingFailureMessage = null;
+            _pendingFailureDetail = null;
             _restartItem.Enabled = false;
             _browserItem.Enabled = false;
             Log.Info("starting managed DSH server");
@@ -363,6 +399,13 @@ namespace DshWslShell
             catch
             {
             }
+            if (!_webReady || _web.CoreWebView2 == null)
+            {
+                _pendingNavigationUrl = url;
+                Log.Info("DSH UI is ready; waiting for WebView2 initialization");
+                return;
+            }
+            _pendingNavigationUrl = null;
             Log.Info("opening DSH UI in WebView2");
             _web.CoreWebView2.Navigate(url);
         }
@@ -386,7 +429,16 @@ namespace DshWslShell
             _restartItem.Enabled = true;
             _browserItem.Enabled = false;
             _tray.Text = AppTitle;
-            ShowError("DSH 启动失败", message, detail);
+            if (!_webReady || _web.CoreWebView2 == null)
+            {
+                _pendingNavigationUrl = null;
+                _pendingFailureMessage = message;
+                _pendingFailureDetail = detail;
+            }
+            else
+            {
+                ShowError("DSH 启动失败", message, detail);
+            }
             if (!Visible)
             {
                 _tray.ShowBalloonTip(5000, AppTitle, message, ToolTipIcon.Error);

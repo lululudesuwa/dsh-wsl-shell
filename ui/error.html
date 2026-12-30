@@ -13,9 +13,14 @@
   --surface: #ffffff;
   --line: #e2e5e9;
   --accent: #3f6de8;
+  --accent-hover: #3560cf;
+  --accent-pressed: #2d54b8;
   --danger: #d64545;
   --code-bg: #f7f8fa;
-  --shadow: 0 12px 34px rgba(18, 24, 38, 0.10);
+  --hover: #eef1f5;
+  --pressed: #e3e8ee;
+  --glow: rgba(63, 109, 232, 0.08);
+  --shadow: 0 18px 50px rgba(18, 24, 38, 0.10);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -25,9 +30,14 @@
     --surface: #202227;
     --line: #30343b;
     --accent: #7d9bff;
+    --accent-hover: #6d8df0;
+    --accent-pressed: #5f7cd8;
     --danger: #ff8a8a;
     --code-bg: #14161a;
-    --shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+    --hover: #2a2e35;
+    --pressed: #343a43;
+    --glow: rgba(125, 155, 255, 0.10);
+    --shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
   }
 }
 * { box-sizing: border-box; }
@@ -35,49 +45,90 @@ html, body { min-height: 100%; margin: 0; }
 body {
   display: grid;
   place-items: center;
-  padding: 32px 20px;
-  background: var(--bg);
+  padding: 28px 20px;
+  background:
+    radial-gradient(900px 460px at 50% -10%, var(--glow), transparent 65%),
+    var(--bg);
   color: var(--fg);
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 main {
-  width: min(660px, 100%);
-  padding: 32px;
+  width: min(680px, 100%);
+  padding: 28px 32px 30px;
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--surface);
   box-shadow: var(--shadow);
 }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 20px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.logo { width: 24px; height: 24px; border-radius: 7px; object-fit: contain; }
+.eyebrow {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+.head { display: flex; align-items: flex-start; gap: 15px; }
 .badge {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 11px;
   display: grid;
   place-items: center;
   color: var(--danger);
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--code-bg);
   font-weight: 700;
-  font-size: 20px;
-  margin-bottom: 18px;
+  font-size: 19px;
+  margin-top: 2px;
 }
-h1 { font-size: 21px; font-weight: 600; margin: 0 0 10px; }
-.message { margin: 0; color: var(--fg); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
-details { margin: 18px 0 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+h1 { font-size: 20px; font-weight: 600; line-height: 1.35; margin: 4px 0 8px; }
+.message { margin: 0; color: var(--fg); font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }
+details {
+  margin: 20px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--code-bg);
+}
 summary {
   cursor: pointer;
   padding: 10px 13px;
   font-size: 12px;
   color: var(--muted);
-  background: var(--bg);
   user-select: none;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+  opacity: 0.75;
+}
+details[open] summary::after { transform: rotate(45deg); }
 summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 pre {
   margin: 0;
   padding: 13px;
-  max-height: 220px;
+  max-height: 230px;
   overflow: auto;
   background: var(--code-bg);
   color: var(--fg);
@@ -86,40 +137,66 @@ pre {
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
 }
+pre::-webkit-scrollbar { width: 10px; height: 10px; }
+pre::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; border: 2px solid var(--code-bg); }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 button {
   font: inherit;
   font-size: 13px;
-  padding: 8px 16px;
+  height: 34px;
+  padding: 0 16px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--fg);
   cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
-button:hover { border-color: var(--muted); }
+button:hover { background: var(--hover); border-color: var(--muted); }
+button:active { background: var(--pressed); }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+button.primary:active { background: var(--accent-pressed); border-color: var(--accent-pressed); }
 button:disabled { opacity: 0.55; cursor: default; }
 .hint { margin: 18px 0 0; font-size: 12px; line-height: 1.65; color: var(--muted); overflow-wrap: anywhere; }
+.hint:last-child { margin-bottom: 0; }
 code {
   font-family: "Cascadia Code", "Consolas", monospace;
   font-size: 11.5px;
-  padding: 1px 4px;
+  padding: 1px 5px;
   border-radius: 4px;
-  background: var(--bg);
+  background: var(--code-bg);
+  border: 1px solid var(--line);
 }
 @media (max-width: 520px) {
-  main { padding: 24px 20px; }
+  main { padding: 22px 20px 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, summary::after { transition: none; }
 }
 </style>
 </head>
 <body>
 <main role="alert">
-  <div class="badge" aria-hidden="true">!</div>
-  <h1>{{TITLE}}</h1>
-  <p class="message">{{MESSAGE}}</p>
+  <div class="brand">
+    <img class="logo" src="{{ICON}}" width="24" height="24" alt="">
+    <p class="eyebrow">DSH WSL SHELL</p>
+  </div>
+  <div class="head">
+    <div class="badge" aria-hidden="true">!</div>
+    <div>
+      <h1>{{TITLE}}</h1>
+      <p class="message">{{MESSAGE}}</p>
+    </div>
+  </div>
   <details open>
     <summary>诊断输出</summary>
     <pre>{{DETAIL}}</pre>

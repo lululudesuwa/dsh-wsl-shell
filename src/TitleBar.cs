@@ -10,7 +10,8 @@ namespace DshWslShell
         Minimize,
         Maximize,
         Restore,
-        Close
+        Close,
+        Settings
     }
 
     /// <summary>
@@ -19,9 +20,10 @@ namespace DshWslShell
     /// </summary>
     internal sealed class TitleBar : Control
     {
-        private const int BaseBarHeight = 34;
-        private const int BaseButtonWidth = 44;
-        private const int BaseIconSize = 16;
+        private const int BaseBarHeight = 26;
+        private const int BaseButtonWidth = 36;
+        private const int BaseSettingsButtonWidth = 34;
+        private const int BaseIconSize = 14;
 
         private readonly Form _form;
         private readonly float _scale;
@@ -34,8 +36,10 @@ namespace DshWslShell
         private readonly TitleBarButton _minButton;
         private readonly TitleBarButton _maxButton;
         private readonly TitleBarButton _closeButton;
+        private readonly TitleBarButton _settingsButton;
         private readonly int _barHeight;
         private readonly int _buttonWidth;
+        private readonly int _settingsButtonWidth;
         private int _controlsLeft;
         private bool _mouseDown;
         private Point _dragStart;
@@ -49,6 +53,7 @@ namespace DshWslShell
             _scale = scale < 1f ? 1f : scale;
             _barHeight = Scale(BaseBarHeight);
             _buttonWidth = Scale(BaseButtonWidth);
+            _settingsButtonWidth = Scale(BaseSettingsButtonWidth);
             _background = dark ? Color.FromArgb(25, 26, 28) : Color.FromArgb(244, 245, 247);
             _foreground = dark ? Color.FromArgb(218, 223, 230) : Color.FromArgb(54, 60, 68);
             _inactiveForeground = dark ? Color.FromArgb(128, 134, 143) : Color.FromArgb(142, 148, 156);
@@ -66,7 +71,7 @@ namespace DshWslShell
             AccessibleRole = AccessibleRole.TitleBar;
             AccessibleName = "窗口标题栏";
 
-            _titleFont = new Font("Microsoft YaHei UI", 12.5f * _scale, FontStyle.Regular, GraphicsUnit.Pixel);
+            _titleFont = new Font("Microsoft YaHei UI", 11.5f * _scale, FontStyle.Regular, GraphicsUnit.Pixel);
             _iconBitmap = CreateIconBitmap(icon, Scale(BaseIconSize));
 
             Color buttonForeground = dark ? Color.FromArgb(224, 228, 233) : Color.FromArgb(44, 48, 54);
@@ -83,19 +88,29 @@ namespace DshWslShell
             _closeButton = new TitleBarButton(
                 TitleBarGlyph.Close, "关闭", _scale, true,
                 _background, hover, pressed, buttonForeground, buttonInactive);
+            _settingsButton = new TitleBarButton(
+                TitleBarGlyph.Settings, "设置", _scale, false,
+                _background, hover, pressed, buttonForeground, buttonInactive);
 
             _minButton.Invoked += delegate { SendCommand(NativeMethods.SC_MINIMIZE); };
             _maxButton.Invoked += delegate { ToggleMaximize(); };
             _closeButton.Invoked += delegate { _form.Close(); };
+            _settingsButton.Invoked += delegate
+            {
+                EventHandler handler = SettingsRequested;
+                if (handler != null) handler(this, EventArgs.Empty);
+            };
 
             Controls.Add(_minButton);
             Controls.Add(_maxButton);
             Controls.Add(_closeButton);
+            Controls.Add(_settingsButton);
 
             _toolTip = new ToolTip();
             _toolTip.SetToolTip(_minButton, "最小化");
             _toolTip.SetToolTip(_maxButton, "最大化");
             _toolTip.SetToolTip(_closeButton, "关闭");
+            _toolTip.SetToolTip(_settingsButton, "设置");
 
             LayoutButtons();
 
@@ -103,6 +118,8 @@ namespace DshWslShell
             _form.Activated += OnFormActivated;
             _form.Deactivate += OnFormDeactivated;
         }
+
+        public event EventHandler SettingsRequested;
 
         private int Scale(int value)
         {
@@ -128,14 +145,16 @@ namespace DshWslShell
 
         private void LayoutButtons()
         {
-            if (_minButton == null || _maxButton == null || _closeButton == null) return;
+            if (_minButton == null || _maxButton == null || _closeButton == null || _settingsButton == null) return;
             int closeX = Width - _buttonWidth;
             _closeButton.Bounds = new Rectangle(closeX, 0, _buttonWidth, _barHeight);
             int maxX = closeX - _buttonWidth;
             _maxButton.Bounds = new Rectangle(maxX, 0, _buttonWidth, _barHeight);
             int minX = maxX - _buttonWidth;
             _minButton.Bounds = new Rectangle(minX, 0, _buttonWidth, _barHeight);
-            _controlsLeft = minX;
+            int settingsX = minX - _settingsButtonWidth - Scale(4);
+            _settingsButton.Bounds = new Rectangle(settingsX, 0, _settingsButtonWidth, _barHeight);
+            _controlsLeft = settingsX;
         }
 
         protected override void OnResize(EventArgs e)
@@ -151,7 +170,7 @@ namespace DshWslShell
             graphics.Clear(_background);
 
             int iconSize = Scale(BaseIconSize);
-            int left = Scale(12);
+            int left = Scale(10);
             if (_iconBitmap != null)
             {
                 Rectangle iconRect = new Rectangle(left, (_barHeight - iconSize) / 2, iconSize, iconSize);
@@ -160,8 +179,8 @@ namespace DshWslShell
                 graphics.DrawImage(_iconBitmap, iconRect);
             }
 
-            int textLeft = left + iconSize + Scale(8);
-            int textRight = _controlsLeft - Scale(10);
+            int textLeft = left + iconSize + Scale(6);
+            int textRight = _controlsLeft - Scale(8);
             if (textRight > textLeft)
             {
                 Rectangle textRect = new Rectangle(textLeft, 0, textRight - textLeft, _barHeight);
@@ -280,6 +299,7 @@ namespace DshWslShell
             _minButton.Active = active;
             _maxButton.Active = active;
             _closeButton.Active = active;
+            _settingsButton.Active = active;
             Invalidate();
         }
 
@@ -374,27 +394,42 @@ namespace DshWslShell
             }
         }
 
-        private static Font CreateGlyphFont(float scale)
+        private static string _iconFontFamily;
+        private static readonly object IconFontGate = new object();
+
+        private static string GetIconFontFamily()
         {
-            string family = "Segoe MDL2 Assets";
-            try
+            lock (IconFontGate)
             {
-                using (InstalledFontCollection fonts = new InstalledFontCollection())
+                if (_iconFontFamily == null)
                 {
-                    foreach (FontFamily candidate in fonts.Families)
+                    string family = "Segoe MDL2 Assets";
+                    try
                     {
-                        if (candidate.Name == "Segoe Fluent Icons")
+                        using (InstalledFontCollection fonts = new InstalledFontCollection())
                         {
-                            family = candidate.Name;
-                            break;
+                            foreach (FontFamily candidate in fonts.Families)
+                            {
+                                if (candidate.Name == "Segoe Fluent Icons")
+                                {
+                                    family = candidate.Name;
+                                    break;
+                                }
+                            }
                         }
                     }
+                    catch
+                    {
+                    }
+                    _iconFontFamily = family;
                 }
+                return _iconFontFamily;
             }
-            catch
-            {
-            }
-            return new Font(family, 10f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
+        }
+
+        private static Font CreateGlyphFont(float scale)
+        {
+            return new Font(GetIconFontFamily(), 9f * scale, FontStyle.Regular, GraphicsUnit.Pixel);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -424,6 +459,7 @@ namespace DshWslShell
                 case TitleBarGlyph.Minimize: return "\uE921";
                 case TitleBarGlyph.Maximize: return "\uE922";
                 case TitleBarGlyph.Restore: return "\uE923";
+                case TitleBarGlyph.Settings: return "\uE713";
                 default: return "\uE8BB";
             }
         }
