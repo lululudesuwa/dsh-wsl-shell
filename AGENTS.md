@@ -51,7 +51,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 - GitHub 仓库的创建、remote 配置和推送由用户自己处理；除非用户明确要求，不要自行创建远端、添加 remote 或推送代码。
 - 建议的发布步骤：更新版本与 CHANGELOG → 运行 `./package.sh` 验证 → 提交 → 打签名的 `vX.Y.Z` 标签 → 推送 `main` 与标签。推送 `v*` 标签后，工作流会校验标签与版本号/CHANGELOG，构建并创建（或覆盖更新）GitHub Release，资产名为 `dsh-wsl-shell-vX.Y.Z-windows-x64.zip`、`dsh-wsl-shell-vX.Y.Z-windows-x64-setup.exe` 与 `SHA256SUMS.txt`，发布说明来自 `CHANGELOG.md`。
 - 许可证：MIT（仅覆盖本项目代码）；第三方组件与 DSH 图标声明见 `NOTICE.md`。不要删除许可文件；`build.ps1` 会把它们复制进 `dist\`。
-- 提交身份由启动环境注入（agent 使用 `lulu-superagent` 并启用 SSH 签名）；不要改全局 git 配置，也不要在仓库里覆盖 `user.name` / `user.email` / 签名设置。
+- 提交身份由启动环境注入（agent 使用 GitHub App `lulu-dsh-agent[bot]`，安装 token 认证，不再使用 machine user / SSH 签名）；不要改全局 git 配置，也不要在仓库里覆盖 `user.name` / `user.email` / 签名设置。
 
 ## 约束
 
@@ -96,4 +96,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 - 不要把 exe 留在 `\\wsl.localhost\...` 直接用 `Start-Process` 自动化启动：Windows 的网络位置安全检查会让它挂起且不生成进程。测试时复制到 `%TEMP%` 等 Windows 本地目录。
 - 本机显示为 2560×1600、175% 缩放（168 DPI）；设置对话框与主窗口初始化按 DPI 换算。GlazeWM 在运行时，窗口 bounds 是平铺/最大化后的结果，不是壳的初始尺寸；要用 DPI-aware 的 `GetWindowRect` 测量。
 - 3080 上可能有用户自己的 DSH（例如本会话）；测试时绝不能结束它。壳的端口探测会自然改用 3081 等空闲端口。
-- GitHub 账号 `lululudesuwa` 与 agent 账号 `lulu-superagent` 分开；不要混用提交身份。
+- GitHub 账号 `lululudesuwa` 与 agent 的 GitHub App bot `lulu-dsh-agent[bot]` 分开；不要混用提交身份。
