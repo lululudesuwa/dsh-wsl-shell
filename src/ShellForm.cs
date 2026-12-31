@@ -27,21 +27,11 @@ namespace DshWslShell
             public int Bottom;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct POINT
-        {
-            public int X;
-            public int Y;
-        }
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+        private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
 
         [DllImport("user32.dll")]
-        private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
-
-        [DllImport("user32.dll")]
-        private static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
-
-        [DllImport("user32.dll")]
-        private static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
+        private static extern bool AdjustWindowRectEx(ref RECT rect, uint style, bool menu, uint exStyle);
 
         private readonly ShellSettings _settings;
         private readonly DshServer _server;
@@ -175,16 +165,15 @@ namespace DshWslShell
         {
             try
             {
-                RECT window;
-                RECT client;
-                POINT origin = new POINT();
-                if (!GetWindowRect(Handle, out window)) return;
-                if (!GetClientRect(Handle, out client)) return;
-                if (!ClientToScreen(Handle, ref origin)) return;
-                _frameLeft = Math.Max(0, Math.Min(32, origin.X - window.Left));
-                _frameTop = Math.Max(0, Math.Min(32, origin.Y - window.Top));
-                _frameRight = Math.Max(0, Math.Min(32, window.Right - (origin.X + client.Right)));
-                _frameBottom = Math.Max(0, Math.Min(32, window.Bottom - (origin.Y + client.Bottom)));
+                if (Handle == IntPtr.Zero) return;
+                uint style = unchecked((uint)GetWindowLongPtr(Handle, -16).ToInt64());
+                uint exStyle = unchecked((uint)GetWindowLongPtr(Handle, -20).ToInt64());
+                RECT rect = new RECT();
+                if (!AdjustWindowRectEx(ref rect, style, false, exStyle)) return;
+                _frameLeft = Math.Max(0, -rect.Left);
+                _frameTop = Math.Max(0, -rect.Top);
+                _frameRight = Math.Max(0, rect.Right);
+                _frameBottom = Math.Max(0, rect.Bottom);
             }
             catch
             {
