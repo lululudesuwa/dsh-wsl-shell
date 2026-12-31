@@ -4,8 +4,8 @@
 
 - `src/*.cs`、`src/*.xaml`：全部 C# / XAML 源码（.NET 8、WPF、WebView2；设置对话框复用 WinForms）。
 - `src/App.xaml` / `src/App.xaml.cs`：入口、单实例互斥体、命令行参数与全局异常处理。
-- `src/MainWindow.xaml` / `src/MainWindow.xaml.cs`：主窗口、WPF `WindowChrome` 自绘细标题栏、托盘、WebView2、DSH 生命周期与窗口位置记忆。
-- `src/TitleBar.cs`：WinForms `TitleBarButton` 与旧标题栏实现；设置对话框仍使用其中的 `TitleBarButton`，主窗口不再使用 `TitleBar` 类。
+- `src/MainWindow.xaml` / `src/MainWindow.xaml.cs`：主窗口、WPF 原生标题栏、托盘、WebView2、DSH 生命周期与窗口位置记忆。
+- `src/SettingsDialog.cs`：WinForms 设置对话框，使用原生 `FixedDialog` 标题栏、深色/浅色主题与自定义内容控件。
 - `build.ps1` / `build.sh`：应用构建脚本，调用 `dotnet publish` 生成 `dist/`。
 - `package.ps1` / `package.sh`：打包与发布准备脚本，调用 `build.ps1` 并生成 `artifacts/`（便携 zip、安装包、`SHA256SUMS.txt`、`release-notes.md`）。
 - `installer.iss`：Inno Setup 安装包脚本（按用户安装、无管理员权限；由 `package.ps1` 传入版本号构建）。
@@ -58,7 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 ## 约束
 
 - **GlazeWM 平铺**：主窗口的位置和大小由窗口管理器决定。不要把 `MinimumSize` 调大（当前 360×280 DIP），不要加自定义全屏或主动改窗口边框/尺寸去对抗平铺。只有没有窗口管理器接管时才使用初始尺寸与窗口记忆；恢复记忆时要把越界窗口收回到屏幕工作区。
-- **集成标题栏**：主窗口不要改回系统标题栏；保留常驻细标题栏（22 DIP），WebView2 必须完整显示在标题栏下方，标题栏不得覆盖 WebView 内容。标题栏底色与启动页/错误页深色背景保持一致，底部保留 1px 细分隔线。标题栏、窗口按钮、拖动、双击最大化、最小化/关闭到托盘由 `src/MainWindow.xaml(.cs)` 的 `WindowChrome` 实现；最大化工作区限制通过 `WM_GETMINMAXINFO` 钩子与 `AdjustWindowRectEx` 计算非客户区边距。改动窗口样式后必须验证 GlazeWM 仍能正常平铺，且最大化/全屏不覆盖任务栏。
+- **原生标题栏**：主窗口和设置对话框使用系统原生标题栏与窗口框架，不要再改回自绘无边框窗口，也不要在主窗口引入 `WindowChrome`、自定义标题栏按钮或 `WM_GETMINMAXINFO` 钩子。最大化、还原、任务栏避让、DPI 缩放和 GlazeWM 平铺交给 WPF/Windows 处理。WebView2 必须完整显示在标题栏下方。改动窗口样式后必须验证 GlazeWM 仍能正常平铺，且最大化/全屏不覆盖任务栏。
 - **token 保密**：DSH 输出进入日志、诊断尾部、错误页之前必须经过 `Log.Redact`；登录 URL 只保存在内存中，不写文件、不进日志。
 - **只杀自己启动的 DSH**：按启动脚本打印的 PID 发信号，并在 WSL 内核对 `/proc/<pid>/cmdline` 含 `dsh`；清理遗留实例时还要匹配环境变量 `DSH_WSL_SHELL_INSTANCE=1`，不能结束用户在 tmux 里另开的 DSH。
 - 启动脚本由 C# 生成后以 base64 送进 WSL；写入时用 `\n`，`BashPipe` 已统一 CRLF，不要绕过它。
@@ -75,7 +75,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 - 窗口、托盘、WebView2 事件、导航、单实例/退出：`src/MainWindow.xaml(.cs)`、`src/App.xaml(.cs)`
 - 设置对话框布局与校验：`src/SettingsDialog.cs`
 - 启动页/错误页：`ui/splash.html`、`ui/error.html` + `src/WebPages.cs`
-- 主窗口集成标题栏与窗口控制：`src/MainWindow.xaml(.cs)`、`src/NativeMethods.cs`
+- 主窗口与原生标题栏主题：`src/MainWindow.xaml(.cs)`、`src/NativeMethods.cs`
 - 配置默认值与持久化：`src/ShellSettings.cs`
 - 单实例、命令行参数：`src/App.xaml.cs`
 - 构建与依赖：`DshWslShell.csproj`、`build.ps1`
@@ -87,7 +87,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
    打包时 `./package.sh` 还应产出 `artifacts/` 下的 zip、setup exe、`SHA256SUMS.txt`、`release-notes.md`，且安装包静默安装/卸载正常（卸载不删除 `%LOCALAPPDATA%\DSH WSL Shell\` 下的用户数据）。
 2. 从 Windows 本地副本启动：日志出现 `DSH web is ready`，WebView2 进入已登录 DSH（不是登录/连接页）。
 3. 关闭窗口 → 进程仍在、壳 DSH 仍在监听；再次运行 exe → 仍只有一个进程且窗口回来。
-   集成标题栏：常驻显示且 WebView2 完整位于标题栏下方；拖动（浮动模式）、双击最大化/还原、最小化/还原按钮、关闭按钮、再次运行 exe 唤回均正常；GlazeWM 平铺下窗口仍正常占满 tile；窗口最大化及 GlazeWM fullscreen 切换后不覆盖工作区外的任务栏/顶栏。
+   原生标题栏：拖动（浮动模式）、双击最大化/还原、最小化/最大化/还原/关闭按钮、关闭到托盘、再次运行 exe 唤回均正常；WebView2 完整位于标题栏下方；GlazeWM 平铺下窗口仍正常占满 tile；窗口最大化及 GlazeWM fullscreen 切换后不覆盖工作区外的任务栏/顶栏。
 4. `--exit` → 进程与壳 DSH 都消失；用户自己启动的 DSH（无环境标记）仍在。
 5. 设置：缺少 `{port}` 的命令被拦截；无效命令保存 → 自动重启 → 错误页有诊断和“重试”；改回默认命令 → 自动重启正常。
 6. `grep -a 'token=' logs/shell.log` 只出现 `<redacted>`。

@@ -2,7 +2,7 @@
 
 一个 Windows 原生桌面应用壳，把 WSL 里的 DeepSeek Harness（DSH）Web UI 放进独立窗口。
 
-它不打包 Electron，也不复制 DSH 前端源码：使用 C# / WPF（.NET 8）和系统自带的 Microsoft Edge WebView2 承载 DSH 的网页界面，并负责启动、登录、托盘驻留与进程清理。主窗口使用 WPF `WindowChrome` 保留自绘细标题栏；设置对话框暂时复用 WinForms 实现。
+它不打包 Electron，也不复制 DSH 前端源码：使用 C# / WPF（.NET 8）和系统自带的 Microsoft Edge WebView2 承载 DSH 的网页界面，并负责启动、登录、托盘驻留与进程清理。主窗口使用 WPF 原生标题栏与窗口框架；设置对话框暂时复用 WinForms 实现。
 
 > 非官方项目，与 DeepSeek 没有关联。DSH 的名称与图标归其权利人所有；详见 [NOTICE.md](NOTICE.md)。
 
@@ -11,8 +11,8 @@
 - **一键启动**：在 WSL 中运行 `dsh web --no-open --port …`，从输出中取得带一次性 token 的登录地址并在内嵌窗口中打开，自动完成登录。
 - **不抢占已有实例**：自动在 Windows 与 WSL 两侧寻找空闲端口（默认从 3080 起）；不会接管或结束你在 tmux 等终端里启动的 DSH。
 - **原生桌面体验**：单实例窗口、托盘驻留、独立的 WebView2 用户数据目录；关闭窗口默认隐藏到托盘，DSH 继续运行。
-- **细标题栏**：主窗口使用常驻的 22 DIP 高细标题栏，底部带 1px 细分隔线，包含应用图标、标题与设置/最小化/最大化/还原/关闭按钮；与启动页、错误页及 DSH 界面使用同一组深色/浅色底色，支持拖动、双击最大化/还原、原生窗口缩放与高 DPI 缩放；窗口继续由 GlazeWM 正常平铺，最大化时保持在工作区内、不遮挡任务栏。
-- **统一设置窗口**：设置窗口使用与主界面一致的深色/浅色主题、集成式标题栏与分组卡片，WSL 发行版列表在后台加载，校验错误直接显示在窗口内；可配置 WSL 发行版、起始端口、启动超时和启动命令；启动失败或超时显示错误页（脱敏诊断、重试、打开日志）；DSH 意外退出也会提示。
+- **原生窗口框架**：主窗口使用 WPF/Windows 原生标题栏与窗口框架，最大化、还原、最小化、关闭、任务栏避让、DPI 缩放和 GlazeWM 平铺都交给系统处理；标题栏跟随系统深色/浅色主题。设置入口保留在托盘菜单“设置…”和 `--settings` 参数。
+- **统一设置窗口**：设置窗口使用与主界面一致的深色/浅色主题、WinForms 原生标题栏与分组卡片，WSL 发行版列表在后台加载，校验错误直接显示在窗口内；可配置 WSL 发行版、起始端口、启动超时和启动命令；启动失败或超时显示错误页（脱敏诊断、重试、打开日志）；DSH 意外退出也会提示。
 - **并行启动**：WebView2 初始化与 WSL 中的 DSH 启动同时进行，DSH 就绪后直接进入界面；启动脚本单次扫描清理遗留的壳实例。
 - **进程管理**：退出或重新启动时按 PID 优雅停止自己启动的 DSH（SIGINT → SIGTERM → SIGKILL）；启动时清理上次崩溃遗留的壳实例。
 - **凭据保护**：token 只保存在内存中；日志与错误页中的 `token=` 会脱敏。
@@ -179,7 +179,7 @@ dsh-wsl-shell/
 ├─ DshWslShell.csproj     .NET 8 WPF 项目、NuGet 依赖与嵌入资源
 ├─ src/                   C# / XAML 源码（WPF、WebView2；设置对话框为 WinForms）
 │  ├─ App.xaml(.cs)       入口、单实例与命令行参数
-│  ├─ MainWindow.xaml(.cs) 主窗口、WindowChrome 标题栏、托盘与 WebView2
+│  ├─ MainWindow.xaml(.cs) 主窗口、原生标题栏、托盘与 WebView2
 │  └─ SettingsDialog.cs   WinForms 设置对话框
 ├─ ui/                    启动页 / 错误页（嵌入资源，UTF-8）
 ├─ assets/                应用图标（来源见 NOTICE.md）
@@ -200,9 +200,9 @@ dsh-wsl-shell/
 
 ## 兼容性与已验证行为
 
-在 Windows 11 x64 + WSL2 Ubuntu 24.04 + DSH 0.4.0-rc.1 + WebView2 Runtime 159 上实际运行（测试时桌面上运行着 GlazeWM 平铺窗口管理器，显示缩放 175%）。以下 0.3.2 及更早的记录来自旧 WinForms 实现；0.4.0 的 WPF 实现已完成构建、启动、设置窗口与最大化几何的隔离验证，窗口按钮、拖动、托盘菜单与安装包升级等交互仍待视觉复验：
+在 Windows 11 x64 + WSL2 Ubuntu 24.04 + DSH 0.4.0-rc.1 + WebView2 Runtime 159 上实际运行（测试时桌面上运行着 GlazeWM 平铺窗口管理器，显示缩放 175%）。以下 0.3.2 及更早的记录来自旧 WinForms 实现；0.4.0 的 WPF 实现已完成构建、启动、设置窗口与原生窗口样式的隔离验证，窗口按钮、拖动、托盘菜单与安装包升级等交互仍待视觉复验：
 
-- 0.4.0 WPF 迁移：隔离测试实例从 Windows 本地副本启动，WebView2 自动登录并进入 DSH；设置对话框可打开/关闭；WPF `WindowChrome` 最大化及 GlazeWM fullscreen 切换后，窗口可见内容区填充工作区 `0,70–2560,1600`，外框 `-11,59–2571,1611`，标题栏 `0,70–2560,108`，WebView 从 `108` 开始，任务栏保持可见。`build.ps1` 与 `package.ps1` 已使用 `dotnet publish` 生成并校验便携 zip 与安装包。
+- 0.4.0 WPF 迁移：主窗口和设置对话框改用系统原生标题栏，移除自绘标题栏、`WindowChrome` 与自定义最大化钩子；主窗口启动、WebView2 自动登录、设置对话框打开/关闭以及 `dotnet publish` 构建/打包已验证。原生标题栏的拖动、最大化/还原、托盘菜单与 GlazeWM 平铺效果留待用户视觉确认。
 - 从 Windows 本地副本启动，捕获 token 并在 WebView2 中自动进入已登录的 DSH 界面；日志中 `token=` 只出现 `<redacted>`。
 - 关闭窗口 → 隐藏到托盘、DSH 继续监听；再次运行 exe → 仍只有一个进程，隐藏窗口被唤回。
 - `--exit` → 正常退出、优雅停止 DSH，端口释放；用户自己启动的 3080 DSH 不受影响。

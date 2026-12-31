@@ -83,15 +83,6 @@ namespace DshWslShell
             }
         }
 
-        private sealed class BufferedPanel : Panel
-        {
-            public BufferedPanel()
-            {
-                DoubleBuffered = true;
-                ResizeRedraw = true;
-            }
-        }
-
         private sealed class CardPanel : Panel
         {
             private readonly Color _surface;
@@ -212,9 +203,6 @@ namespace DshWslShell
         private readonly Palette _palette;
         private readonly Font _bodyFont;
         private readonly Font _hintFont;
-        private readonly Font _titleFont;
-        private readonly Font _subtitleFont;
-        private readonly BufferedPanel _header;
         private readonly CardPanel _card;
         private readonly ThemedComboBox _distro;
         private readonly TextBox _port = new TextBox();
@@ -222,11 +210,7 @@ namespace DshWslShell
         private readonly TextBox _command = new TextBox();
         private readonly CheckBox _closeToTray = new CheckBox();
         private readonly Label _statusLabel = new Label();
-        private readonly TitleBarButton _closeButton;
         private readonly string _initialDistro;
-        private Bitmap _iconBitmap;
-        private bool _headerMouseDown;
-        private Point _headerDragStart;
 
         /// <summary>The edited copy, valid after the dialog returns OK.</summary>
         public ShellSettings Result { get; private set; }
@@ -240,13 +224,10 @@ namespace DshWslShell
             _initialDistro = original.WslDistro ?? "";
             _bodyFont = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
             _hintFont = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point);
-            _titleFont = new Font("Microsoft YaHei UI", 12F, FontStyle.Bold, GraphicsUnit.Point);
-            _subtitleFont = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
-            _iconBitmap = LoadIconBitmap(Scale(26));
             _distro = new ThemedComboBox(_palette, _scale);
 
             Text = "DSH WSL Shell 设置";
-            FormBorderStyle = FormBorderStyle.None;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
@@ -255,34 +236,10 @@ namespace DshWslShell
             BackColor = _palette.Background;
             DoubleBuffered = true;
             KeyPreview = true;
-            ClientSize = new Size(620, 438);
-
-            _header = new BufferedPanel();
-            _header.Location = new Point(0, 0);
-            _header.Size = new Size(620, 74);
-            _header.BackColor = _palette.Background;
-            _header.AccessibleRole = AccessibleRole.TitleBar;
-            _header.AccessibleName = "设置窗口标题栏";
-            _header.Paint += OnHeaderPaint;
-            _header.MouseDown += OnHeaderMouseDown;
-            _header.MouseMove += OnHeaderMouseMove;
-            _header.MouseUp += OnHeaderMouseUp;
-
-            _closeButton = new TitleBarButton(
-                TitleBarGlyph.Close, "关闭", _scale, true,
-                _palette.Background, _palette.Hover, _palette.Pressed,
-                _palette.Text, _palette.Muted);
-            _closeButton.Location = new Point(576, 12);
-            _closeButton.Size = new Size(34, 28);
-            _closeButton.Invoked += delegate
-            {
-                DialogResult = DialogResult.Cancel;
-                Close();
-            };
-            _header.Controls.Add(_closeButton);
+            ClientSize = new Size(620, 374);
 
             _card = new CardPanel(_palette.Background, _palette.Surface, _palette.Line, Scale(14));
-            _card.Location = new Point(20, 84);
+            _card.Location = new Point(20, 20);
             _card.Size = new Size(580, 262);
 
             Label lblDistro = MakeLabel("WSL 发行版", 18, 17, 118, _palette.Surface);
@@ -350,7 +307,7 @@ namespace DshWslShell
                 lblCommand, _command, lblCommandHint, _closeToTray
             });
 
-            _statusLabel.Location = new Point(24, 356);
+            _statusLabel.Location = new Point(24, 292);
             _statusLabel.Size = new Size(370, 22);
             _statusLabel.BackColor = _palette.Background;
             _statusLabel.ForeColor = _palette.Muted;
@@ -360,17 +317,16 @@ namespace DshWslShell
             _statusLabel.AutoEllipsis = true;
 
             Button cancel = MakeButton("取消", false);
-            cancel.Location = new Point(408, 382);
+            cancel.Location = new Point(408, 318);
             cancel.Size = new Size(84, 34);
             cancel.DialogResult = DialogResult.Cancel;
 
             Button save = MakeButton("保存", true);
-            save.Location = new Point(502, 382);
+            save.Location = new Point(502, 318);
             save.Size = new Size(96, 34);
             save.Click += OnSaveClick;
 
             Controls.Add(_card);
-            Controls.Add(_header);
             Controls.Add(_statusLabel);
             Controls.Add(cancel);
             Controls.Add(save);
@@ -379,24 +335,14 @@ namespace DshWslShell
             CancelButton = cancel;
 
             PopulateDistros(new List<string>(), original.WslDistro);
-            ClientSize = new Size(Scale(620), Scale(438));
+            ClientSize = new Size(Scale(620), Scale(374));
             ScaleControlTree(this, _scale);
-        }
-
-        protected override CreateParams CreateParams
-        {
-            get
-            {
-                CreateParams cp = base.CreateParams;
-                cp.Style |= 0x00080000; // WS_SYSMENU
-                return cp;
-            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            NativeMethods.ApplyWindowChrome(Handle, _dark);
+            NativeMethods.ApplyWindowTheme(Handle, _dark);
         }
 
         protected override void OnShown(EventArgs e)
@@ -551,26 +497,6 @@ namespace DshWslShell
             }
         }
 
-        private static Bitmap LoadIconBitmap(int size)
-        {
-            if (size <= 0) return null;
-            try
-            {
-                using (Icon source = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
-                {
-                    if (source == null) return null;
-                    using (Icon sized = new Icon(source, new Size(size, size)))
-                    {
-                        return sized.ToBitmap();
-                    }
-                }
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
         private static GraphicsPath RoundedRect(Rectangle bounds, int radius)
         {
             GraphicsPath path = new GraphicsPath();
@@ -648,42 +574,6 @@ namespace DshWslShell
             return button;
         }
 
-        private void OnHeaderPaint(object sender, PaintEventArgs e)
-        {
-            Graphics graphics = e.Graphics;
-            graphics.Clear(_palette.Background);
-            int left = Scale(24);
-            int iconSize = Scale(26);
-            if (_iconBitmap != null)
-            {
-                Rectangle iconRect = new Rectangle(left, (int)Math.Round((_header.Height - iconSize) / 2f), iconSize, iconSize);
-                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                graphics.DrawImage(_iconBitmap, iconRect);
-            }
-            int textLeft = left + iconSize + Scale(12);
-            int textRight = _header.Width - Scale(58);
-            if (textRight > textLeft)
-            {
-                Rectangle titleRect = new Rectangle(textLeft, Scale(11), textRight - textLeft, Scale(30));
-                TextRenderer.DrawText(
-                    graphics,
-                    "DSH WSL Shell 设置",
-                    _titleFont,
-                    titleRect,
-                    _palette.Text,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-                Rectangle subtitleRect = new Rectangle(textLeft, Scale(40), textRight - textLeft, Scale(22));
-                TextRenderer.DrawText(
-                    graphics,
-                    "WSL 连接与启动选项",
-                    _subtitleFont,
-                    subtitleRect,
-                    _palette.Muted,
-                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-            }
-        }
-
         private void OnDistroDrawItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0 || e.Index >= _distro.Items.Count) return;
@@ -705,38 +595,6 @@ namespace DshWslShell
                 textRect,
                 _palette.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        }
-
-        private void OnHeaderMouseDown(object sender, MouseEventArgs e)
-        {
-            if (e.Button != MouseButtons.Left) return;
-            _headerMouseDown = true;
-            _headerDragStart = Cursor.Position;
-            _header.Capture = true;
-        }
-
-        private void OnHeaderMouseMove(object sender, MouseEventArgs e)
-        {
-            if (!_headerMouseDown || e.Button != MouseButtons.Left) return;
-            Point current = Cursor.Position;
-            int dx = current.X - _headerDragStart.X;
-            int dy = current.Y - _headerDragStart.Y;
-            int threshold = Scale(4);
-            if (dx * dx + dy * dy < threshold * threshold) return;
-            _headerMouseDown = false;
-            _header.Capture = false;
-            NativeMethods.ReleaseCapture();
-            NativeMethods.SendMessage(
-                Handle,
-                NativeMethods.WM_SYSCOMMAND,
-                (IntPtr)(NativeMethods.SC_MOVE | NativeMethods.HTCAPTION),
-                IntPtr.Zero);
-        }
-
-        private void OnHeaderMouseUp(object sender, MouseEventArgs e)
-        {
-            _headerMouseDown = false;
-            _header.Capture = false;
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -809,11 +667,8 @@ namespace DshWslShell
         {
             if (disposing)
             {
-                if (_iconBitmap != null) _iconBitmap.Dispose();
                 if (_bodyFont != null) _bodyFont.Dispose();
                 if (_hintFont != null) _hintFont.Dispose();
-                if (_titleFont != null) _titleFont.Dispose();
-                if (_subtitleFont != null) _subtitleFont.Dispose();
             }
             base.Dispose(disposing);
         }

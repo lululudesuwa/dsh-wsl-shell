@@ -21,7 +21,6 @@ namespace DshWslShell
         private const string AppTitle = "DSH WSL Shell";
         private const int SWP_NOZORDER = 0x0004;
         private const int SWP_NOACTIVATE = 0x0010;
-        private const int WM_GETMINMAXINFO = 0x0024;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct RECT
@@ -32,31 +31,8 @@ namespace DshWslShell
             public int Bottom;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct POINT
-        {
-            public int X;
-            public int Y;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct MINMAXINFO
-        {
-            public POINT ptReserved;
-            public POINT ptMaxSize;
-            public POINT ptMaxPosition;
-            public POINT ptMinTrackSize;
-            public POINT ptMaxTrackSize;
-        }
-
         [DllImport("user32.dll")]
         private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
-
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
-        private static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int index);
-
-        [DllImport("user32.dll")]
-        private static extern bool AdjustWindowRectEx(ref RECT rect, uint style, bool menu, uint exStyle);
 
         private readonly ShellSettings _settings;
         private readonly DshServer _server;
@@ -103,7 +79,6 @@ namespace DshWslShell
             Loaded += OnLoaded;
             Closing += OnClosing;
             Closed += OnClosed;
-            StateChanged += OnStateChanged;
 
             _activateThread = new Thread(ActivateLoop);
             _activateThread.IsBackground = true;
@@ -145,22 +120,8 @@ namespace DshWslShell
         private void ApplyTheme()
         {
             Color windowBg = _dark ? Color.FromRgb(25, 26, 28) : Color.FromRgb(244, 245, 247);
-            Color titleBg = _dark ? Color.FromRgb(25, 26, 28) : Color.FromRgb(244, 245, 247);
-            Color titleFg = _dark ? Color.FromRgb(218, 223, 230) : Color.FromRgb(54, 60, 68);
-            Color titleMuted = _dark ? Color.FromRgb(128, 134, 143) : Color.FromRgb(142, 148, 156);
-            Color divider = _dark ? Color.FromRgb(38, 41, 46) : Color.FromRgb(224, 227, 231);
-            Color hover = _dark ? Color.FromRgb(43, 46, 52) : Color.FromRgb(229, 232, 236);
-            Color pressed = _dark ? Color.FromRgb(55, 58, 64) : Color.FromRgb(218, 222, 228);
 
             Resources["WindowBg"] = new SolidColorBrush(windowBg);
-            Resources["TitleBg"] = new SolidColorBrush(titleBg);
-            Resources["TitleFg"] = new SolidColorBrush(titleFg);
-            Resources["TitleMuted"] = new SolidColorBrush(titleMuted);
-            Resources["Divider"] = new SolidColorBrush(divider);
-            Resources["ButtonHover"] = new SolidColorBrush(hover);
-            Resources["ButtonPressed"] = new SolidColorBrush(pressed);
-            Resources["CloseHover"] = new SolidColorBrush(Color.FromRgb(196, 43, 28));
-            Resources["ClosePressed"] = new SolidColorBrush(Color.FromRgb(178, 42, 31));
             Background = (Brush)Resources["WindowBg"];
 
             try
@@ -175,52 +136,8 @@ namespace DshWslShell
         private void OnSourceInitialized(object sender, EventArgs e)
         {
             _hwnd = new WindowInteropHelper(this).Handle;
-            NativeMethods.ApplyWindowChrome(_hwnd, _dark);
-            HwndSource source = HwndSource.FromHwnd(_hwnd);
-            if (source != null) source.AddHook(WndProc);
+            NativeMethods.ApplyWindowTheme(_hwnd, _dark);
             ApplyInitialPlacement();
-        }
-
-        private IntPtr WndProc(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            if (message == WM_GETMINMAXINFO && lParam != IntPtr.Zero)
-            {
-                MINMAXINFO info = (MINMAXINFO)Marshal.PtrToStructure(lParam, typeof(MINMAXINFO));
-                System.Windows.Forms.Screen screen = System.Windows.Forms.Screen.FromHandle(hwnd);
-                Rectangle working = screen.WorkingArea;
-                int left, top, right, bottom;
-                GetFrameInsets(hwnd, out left, out top, out right, out bottom);
-                info.ptMaxPosition.X = working.Left - screen.Bounds.Left - left;
-                info.ptMaxPosition.Y = working.Top - screen.Bounds.Top - top;
-                info.ptMaxSize.X = working.Width + left + right;
-                info.ptMaxSize.Y = working.Height + top + bottom;
-                Marshal.StructureToPtr(info, lParam, false);
-                handled = true;
-                return IntPtr.Zero;
-            }
-            return IntPtr.Zero;
-        }
-
-        private static void GetFrameInsets(IntPtr hwnd, out int left, out int top, out int right, out int bottom)
-        {
-            left = 0;
-            top = 0;
-            right = 0;
-            bottom = 0;
-            try
-            {
-                uint style = unchecked((uint)GetWindowLongPtr(hwnd, -16).ToInt64());
-                uint exStyle = unchecked((uint)GetWindowLongPtr(hwnd, -20).ToInt64());
-                RECT rect = new RECT();
-                if (!AdjustWindowRectEx(ref rect, style, false, exStyle)) return;
-                left = Math.Max(0, -rect.Left);
-                top = Math.Max(0, -rect.Top);
-                right = Math.Max(0, rect.Right);
-                bottom = Math.Max(0, rect.Bottom);
-            }
-            catch
-            {
-            }
         }
 
         private void ApplyInitialPlacement()
@@ -365,7 +282,7 @@ namespace DshWslShell
 
                 if (_openSettingsOnLaunch)
                 {
-                    Dispatcher.BeginInvoke(new Action(OpenSettings));
+                    _ = Dispatcher.BeginInvoke(new Action(OpenSettings));
                 }
             }
             catch (Exception ex)
@@ -847,31 +764,5 @@ namespace DshWslShell
             if (Application.Current != null) Application.Current.Shutdown();
         }
 
-        private void OnStateChanged(object sender, EventArgs e)
-        {
-            bool maximized = WindowState == WindowState.Maximized;
-            MaxGlyph.Text = maximized ? "\uE923" : "\uE922";
-            MaximizeButton.ToolTip = maximized ? "向下还原" : "最大化";
-        }
-
-        private void SettingsButton_Click(object sender, RoutedEventArgs e)
-        {
-            OpenSettings();
-        }
-
-        private void MinimizeButton_Click(object sender, RoutedEventArgs e)
-        {
-            WindowState = WindowState.Minimized;
-        }
-
-        private void MaximizeButton_Click(object sender, RoutedEventArgs e)
-        {
-            WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-        }
-
-        private void CloseButton_Click(object sender, RoutedEventArgs e)
-        {
-            Close();
-        }
     }
 }
