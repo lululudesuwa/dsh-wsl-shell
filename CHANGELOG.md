@@ -14,6 +14,11 @@
 - `package.ps1` 增加对 WPF 主程序、运行时配置与 WebView2 WPF/WinForms DLL 的产物校验，并支持把 `-DotNetPath` 传给构建脚本。
 - CI 在打包前通过 `actions/setup-dotnet@v4` 安装 .NET 8 SDK；WebView2 改为由 NuGet 包 `Microsoft.Web.WebView2` 1.0.4402.50 提供，仓库只保留许可文本。
 - 发布包改为 self-contained .NET 8 应用，体积增大（`dist\` 约 148 MB，便携 zip 约 65 MB）。
+- 设置窗口美化：圆角输入框与按钮、焦点高亮、对齐优化与主题化复选框；托盘菜单改为跟随深色/浅色主题的菜单。
+
+### Fixed
+
+- 修复 WSL 发行版下拉列表把 `wsl.exe -l -q` 输出按错误编码解码导致的中文乱码。
 
 ## [0.3.2] - 2026-12-31
 

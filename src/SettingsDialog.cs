@@ -124,18 +124,20 @@ namespace DshWslShell
             private readonly Color _line;
             private readonly Color _focus;
             private readonly int _radius;
+            private readonly int _lift;
             private readonly Control _editor;
             private bool _focused;
 
             public FieldHost(
                 Control editor, Color surface, Color field, Color line, Color focus,
-                int radius, int horizontalPadding)
+                int radius, int horizontalPadding, int lift)
             {
                 _editor = editor;
                 _field = field;
                 _line = line;
                 _focus = focus;
                 _radius = radius;
+                _lift = lift;
                 BackColor = surface;
                 DoubleBuffered = true;
                 ResizeRedraw = true;
@@ -159,8 +161,14 @@ namespace DshWslShell
             private void LayoutEditor()
             {
                 if (_editor == null) return;
-                _editor.Location = new Point(Padding.Left, Math.Max(0, (Height - _editor.Height) / 2));
+                int top = (Height - _editor.Height) / 2 - _lift;
+                _editor.Location = new Point(Padding.Left, Math.Max(0, top));
                 _editor.Width = Math.Max(0, Width - Padding.Horizontal);
+            }
+
+            public void Relayout()
+            {
+                LayoutEditor();
             }
 
             protected override void OnPaint(PaintEventArgs e)
@@ -176,6 +184,121 @@ namespace DshWslShell
                     graphics.FillPath(fill, path);
                     graphics.DrawPath(border, path);
                 }
+            }
+        }
+
+        private sealed class ThemedCheckBox : CheckBox
+        {
+            private readonly Color _field;
+            private readonly Color _line;
+            private readonly Color _accent;
+            private readonly Color _text;
+            private readonly Color _muted;
+            private readonly int _boxSize;
+            private readonly int _gap;
+            private readonly int _radius;
+            private bool _hovered;
+
+            public ThemedCheckBox(Palette palette, int boxSize, int gap, int radius)
+            {
+                _field = palette.Field;
+                _line = palette.Line;
+                _accent = palette.Accent;
+                _text = palette.Text;
+                _muted = palette.Muted;
+                _boxSize = boxSize;
+                _gap = gap;
+                _radius = radius;
+                AutoSize = false;
+                FlatStyle = FlatStyle.Flat;
+                Cursor = Cursors.Hand;
+                SetStyle(
+                    ControlStyles.UserPaint |
+                    ControlStyles.AllPaintingInWmPaint |
+                    ControlStyles.OptimizedDoubleBuffer |
+                    ControlStyles.ResizeRedraw, true);
+            }
+
+            protected override void OnCheckedChanged(EventArgs e)
+            {
+                base.OnCheckedChanged(e);
+                Invalidate();
+            }
+
+            protected override void OnTextChanged(EventArgs e)
+            {
+                base.OnTextChanged(e);
+                Invalidate();
+            }
+
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                base.OnMouseEnter(e);
+                _hovered = true;
+                Invalidate();
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                base.OnMouseLeave(e);
+                _hovered = false;
+                Invalidate();
+            }
+
+            protected override void OnGotFocus(EventArgs e)
+            {
+                base.OnGotFocus(e);
+                Invalidate();
+            }
+
+            protected override void OnLostFocus(EventArgs e)
+            {
+                base.OnLostFocus(e);
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics graphics = e.Graphics;
+                graphics.Clear(BackColor);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+                Rectangle box = new Rectangle(0, (Height - _boxSize) / 2, _boxSize, _boxSize);
+                bool active = Enabled && (Focused || _hovered);
+                using (GraphicsPath path = RoundedRect(box, _radius))
+                using (SolidBrush fill = new SolidBrush(Checked ? _accent : _field))
+                using (Pen border = new Pen(Checked || active ? _accent : _line, Math.Max(1f, _boxSize / 14f)))
+                {
+                    graphics.FillPath(fill, path);
+                    graphics.DrawPath(border, path);
+                }
+
+                if (Checked)
+                {
+                    using (Pen check = new Pen(Color.White, Math.Max(1.8f, _boxSize / 8f)))
+                    {
+                        check.StartCap = LineCap.Round;
+                        check.EndCap = LineCap.Round;
+                        check.LineJoin = LineJoin.Round;
+                        graphics.DrawLines(check, new PointF[]
+                        {
+                            new PointF(box.Left + _boxSize * 0.26f, box.Top + _boxSize * 0.52f),
+                            new PointF(box.Left + _boxSize * 0.44f, box.Top + _boxSize * 0.69f),
+                            new PointF(box.Left + _boxSize * 0.75f, box.Top + _boxSize * 0.33f)
+                        });
+                    }
+                }
+
+                Rectangle textRect = new Rectangle(
+                    box.Right + _gap, 0, Math.Max(0, Width - box.Right - _gap), Height);
+                TextRenderer.DrawText(
+                    graphics,
+                    Text,
+                    Font,
+                    textRect,
+                    Enabled ? _text : _muted,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
             }
         }
 
@@ -269,7 +392,7 @@ namespace DshWslShell
         private readonly TextBox _port = new TextBox();
         private readonly TextBox _timeout = new TextBox();
         private readonly TextBox _command = new TextBox();
-        private readonly CheckBox _closeToTray = new CheckBox();
+        private readonly ThemedCheckBox _closeToTray;
         private readonly Label _statusLabel = new Label();
         private readonly string _initialDistro;
 
@@ -286,6 +409,7 @@ namespace DshWslShell
             _bodyFont = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
             _hintFont = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point);
             _distro = new ThemedComboBox(_palette, _scale);
+            _closeToTray = new ThemedCheckBox(_palette, Scale(18), Scale(9), Scale(4));
 
             Text = "DSH WSL Shell 设置";
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -322,7 +446,7 @@ namespace DshWslShell
             _port.Font = _bodyFont;
             _port.TextChanged += delegate { ResetStatus(); };
             FieldHost portHost = new FieldHost(
-                _port, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10));
+                _port, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(2));
             portHost.Location = new Point(146, 58);
             portHost.Size = new Size(112, 32);
             Label lblPortHint = MakeHint("0 = 自动选择空闲端口", 270, 58, 290, _palette.Surface);
@@ -334,7 +458,7 @@ namespace DshWslShell
             _timeout.Font = _bodyFont;
             _timeout.TextChanged += delegate { ResetStatus(); };
             FieldHost timeoutHost = new FieldHost(
-                _timeout, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10));
+                _timeout, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(2));
             timeoutHost.Location = new Point(146, 102);
             timeoutHost.Size = new Size(112, 32);
             Label lblTimeoutHint = MakeHint("10–3600 秒", 270, 102, 290, _palette.Surface);
@@ -345,7 +469,7 @@ namespace DshWslShell
             _command.Font = _bodyFont;
             _command.TextChanged += delegate { ResetStatus(); };
             FieldHost commandHost = new FieldHost(
-                _command, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10));
+                _command, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(2));
             commandHost.Location = new Point(146, 146);
             commandHost.Size = new Size(416, 32);
             Label lblCommandHint = MakeHint(
@@ -356,7 +480,6 @@ namespace DshWslShell
             _closeToTray.Location = new Point(18, 216);
             _closeToTray.Size = new Size(540, 26);
             _closeToTray.Checked = original.CloseToTray;
-            _closeToTray.FlatStyle = FlatStyle.Flat;
             _closeToTray.BackColor = _palette.Surface;
             _closeToTray.ForeColor = _palette.Text;
             _closeToTray.Font = _bodyFont;
@@ -398,6 +521,9 @@ namespace DshWslShell
             PopulateDistros(new List<string>(), original.WslDistro);
             ClientSize = new Size(Scale(620), Scale(374));
             ScaleControlTree(this, _scale);
+            portHost.Relayout();
+            timeoutHost.Relayout();
+            commandHost.Relayout();
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -503,16 +629,28 @@ namespace DshWslShell
                 info.UseShellExecute = false;
                 info.CreateNoWindow = true;
                 info.RedirectStandardOutput = true;
-                info.StandardOutputEncoding = Encoding.Unicode;
+                try
+                {
+                    info.EnvironmentVariables["WSL_UTF8"] = "1";
+                }
+                catch
+                {
+                }
                 using (Process process = Process.Start(info))
                 {
                     if (process == null) return names;
-                    string output = process.StandardOutput.ReadToEnd();
+                    string output;
+                    using (Stream stream = process.StandardOutput.BaseStream)
+                    using (MemoryStream buffer = new MemoryStream())
+                    {
+                        stream.CopyTo(buffer);
+                        output = DecodeProcessOutput(buffer.ToArray());
+                    }
                     process.WaitForExit(5000);
                     string[] lines = output.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                     for (int i = 0; i < lines.Length; i++)
                     {
-                        string name = lines[i].Trim().Trim('\0');
+                        string name = lines[i].Trim().Trim('\0', '\uFEFF');
                         if (name.Length > 0 && !names.Contains(name)) names.Add(name);
                     }
                 }
@@ -521,6 +659,35 @@ namespace DshWslShell
             {
             }
             return names;
+        }
+
+        private static string DecodeProcessOutput(byte[] data)
+        {
+            if (data == null || data.Length == 0) return "";
+            if (data.Length >= 2 && data[0] == 0xFF && data[1] == 0xFE)
+            {
+                return Encoding.Unicode.GetString(data, 2, data.Length - 2);
+            }
+
+            int evenNulls = 0;
+            int oddNulls = 0;
+            for (int i = 0; i < data.Length; i++)
+            {
+                if (data[i] != 0) continue;
+                if ((i & 1) == 0) evenNulls++;
+                else oddNulls++;
+            }
+            if (oddNulls > evenNulls && oddNulls > data.Length / 8)
+            {
+                return Encoding.Unicode.GetString(data);
+            }
+
+            int offset = 0;
+            if (data.Length >= 3 && data[0] == 0xEF && data[1] == 0xBB && data[2] == 0xBF)
+            {
+                offset = 3;
+            }
+            return Encoding.UTF8.GetString(data, offset, data.Length - offset);
         }
 
         private int Scale(int value)

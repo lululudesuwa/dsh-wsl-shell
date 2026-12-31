@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -185,26 +186,61 @@ namespace DshWslShell
 
         private void BuildTray()
         {
+            Drawing.Color surface = _dark
+                ? Drawing.Color.FromArgb(32, 34, 39)
+                : Drawing.Color.FromArgb(255, 255, 255);
+            Drawing.Color line = _dark
+                ? Drawing.Color.FromArgb(48, 52, 59)
+                : Drawing.Color.FromArgb(226, 229, 233);
+            Drawing.Color text = _dark
+                ? Drawing.Color.FromArgb(238, 240, 243)
+                : Drawing.Color.FromArgb(28, 30, 33);
+            Drawing.Color muted = _dark
+                ? Drawing.Color.FromArgb(152, 162, 173)
+                : Drawing.Color.FromArgb(107, 114, 128);
+            Drawing.Color hover = _dark
+                ? Drawing.Color.FromArgb(42, 46, 53)
+                : Drawing.Color.FromArgb(238, 241, 245);
+            Drawing.Color pressed = _dark
+                ? Drawing.Color.FromArgb(52, 58, 67)
+                : Drawing.Color.FromArgb(227, 232, 238);
+            Drawing.Font menuFont = new Drawing.Font(
+                "Microsoft YaHei UI", 9.5f, Drawing.FontStyle.Regular, Drawing.GraphicsUnit.Point);
+
             _trayMenu = new System.Windows.Forms.ContextMenuStrip();
+            _trayMenu.Renderer = new TrayMenuRenderer(surface, line, text, muted, hover, pressed);
+            _trayMenu.BackColor = surface;
+            _trayMenu.ForeColor = text;
+            _trayMenu.Font = menuFont;
+            _trayMenu.ShowImageMargin = false;
+            _trayMenu.ShowCheckMargin = false;
+            _trayMenu.Padding = new System.Windows.Forms.Padding(4, 6, 4, 6);
+            _trayMenu.DropShadowEnabled = true;
 
             System.Windows.Forms.ToolStripMenuItem showItem = new System.Windows.Forms.ToolStripMenuItem("显示 DSH");
-            showItem.Font = new Drawing.Font(showItem.Font, Drawing.FontStyle.Bold);
+            showItem.Font = new Drawing.Font(menuFont, Drawing.FontStyle.Bold);
+            showItem.Padding = new System.Windows.Forms.Padding(8, 4, 8, 4);
             showItem.Click += delegate { Dispatcher.BeginInvoke(new Action(ShowAndActivate)); };
 
             _restartItem = new System.Windows.Forms.ToolStripMenuItem("重新启动 DSH");
+            _restartItem.Padding = new System.Windows.Forms.Padding(8, 4, 8, 4);
             _restartItem.Click += delegate { Dispatcher.BeginInvoke(new Action(delegate { RestartServer(true); })); };
 
             _browserItem = new System.Windows.Forms.ToolStripMenuItem("在浏览器中打开");
+            _browserItem.Padding = new System.Windows.Forms.Padding(8, 4, 8, 4);
             _browserItem.Enabled = false;
             _browserItem.Click += delegate { Dispatcher.BeginInvoke(new Action(OpenInBrowser)); };
 
             System.Windows.Forms.ToolStripMenuItem settingsItem = new System.Windows.Forms.ToolStripMenuItem("设置…");
+            settingsItem.Padding = new System.Windows.Forms.Padding(8, 4, 8, 4);
             settingsItem.Click += delegate { Dispatcher.BeginInvoke(new Action(OpenSettings)); };
 
             System.Windows.Forms.ToolStripMenuItem logItem = new System.Windows.Forms.ToolStripMenuItem("打开日志目录");
+            logItem.Padding = new System.Windows.Forms.Padding(8, 4, 8, 4);
             logItem.Click += delegate { Dispatcher.BeginInvoke(new Action(OpenLogDirectory)); };
 
             System.Windows.Forms.ToolStripMenuItem exitItem = new System.Windows.Forms.ToolStripMenuItem("退出");
+            exitItem.Padding = new System.Windows.Forms.Padding(8, 4, 8, 4);
             exitItem.Click += delegate { Dispatcher.BeginInvoke(new Action(ExitApplication)); };
 
             _trayMenu.Items.Add(showItem);
@@ -762,6 +798,127 @@ namespace DshWslShell
             try { _activateEvent.Set(); } catch { }
             if (_appIcon != null) _appIcon.Dispose();
             if (Application.Current != null) Application.Current.Shutdown();
+        }
+
+        private static GraphicsPath RoundedRect(Rectangle bounds, int radius)
+        {
+            GraphicsPath path = new GraphicsPath();
+            if (radius <= 0)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+            int diameter = radius * 2;
+            if (diameter > bounds.Width) diameter = bounds.Width;
+            if (diameter > bounds.Height) diameter = bounds.Height;
+            Rectangle arc = new Rectangle(bounds.Location, new Drawing.Size(diameter, diameter));
+            path.AddArc(arc, 180, 90);
+            arc.X = bounds.Right - diameter;
+            path.AddArc(arc, 270, 90);
+            arc.Y = bounds.Bottom - diameter;
+            path.AddArc(arc, 0, 90);
+            arc.X = bounds.Left;
+            path.AddArc(arc, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        private sealed class TrayColorTable : System.Windows.Forms.ProfessionalColorTable
+        {
+            private readonly Drawing.Color _surface;
+            private readonly Drawing.Color _line;
+            private readonly Drawing.Color _hover;
+            private readonly Drawing.Color _pressed;
+
+            public TrayColorTable(Drawing.Color surface, Drawing.Color line, Drawing.Color hover, Drawing.Color pressed)
+            {
+                _surface = surface;
+                _line = line;
+                _hover = hover;
+                _pressed = pressed;
+                UseSystemColors = false;
+            }
+
+            public override Drawing.Color MenuBorder { get { return _line; } }
+            public override Drawing.Color MenuItemBorder { get { return _hover; } }
+            public override Drawing.Color MenuItemSelected { get { return _hover; } }
+            public override Drawing.Color MenuItemSelectedGradientBegin { get { return _hover; } }
+            public override Drawing.Color MenuItemSelectedGradientEnd { get { return _hover; } }
+            public override Drawing.Color MenuItemPressedGradientBegin { get { return _pressed; } }
+            public override Drawing.Color MenuItemPressedGradientEnd { get { return _pressed; } }
+            public override Drawing.Color ToolStripDropDownBackground { get { return _surface; } }
+            public override Drawing.Color ImageMarginGradientBegin { get { return _surface; } }
+            public override Drawing.Color ImageMarginGradientMiddle { get { return _surface; } }
+            public override Drawing.Color ImageMarginGradientEnd { get { return _surface; } }
+            public override Drawing.Color SeparatorDark { get { return _line; } }
+            public override Drawing.Color SeparatorLight { get { return _line; } }
+            public override Drawing.Color GripDark { get { return _surface; } }
+            public override Drawing.Color GripLight { get { return _surface; } }
+            public override Drawing.Color ToolStripBorder { get { return _line; } }
+        }
+
+        private sealed class TrayMenuRenderer : System.Windows.Forms.ToolStripProfessionalRenderer
+        {
+            private readonly Drawing.Color _surface;
+            private readonly Drawing.Color _line;
+            private readonly Drawing.Color _text;
+            private readonly Drawing.Color _muted;
+            private readonly Drawing.Color _hover;
+            private readonly Drawing.Color _pressed;
+
+            public TrayMenuRenderer(
+                Drawing.Color surface, Drawing.Color line, Drawing.Color text,
+                Drawing.Color muted, Drawing.Color hover, Drawing.Color pressed)
+                : base(new TrayColorTable(surface, line, hover, pressed))
+            {
+                _surface = surface;
+                _line = line;
+                _text = text;
+                _muted = muted;
+                _hover = hover;
+                _pressed = pressed;
+            }
+
+            protected override void OnRenderToolStripBackground(System.Windows.Forms.ToolStripRenderEventArgs e)
+            {
+                e.Graphics.Clear(_surface);
+            }
+
+            protected override void OnRenderToolStripBorder(System.Windows.Forms.ToolStripRenderEventArgs e)
+            {
+                Rectangle rect = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+                using (Drawing.Pen pen = new Drawing.Pen(_line))
+                {
+                    e.Graphics.DrawRectangle(pen, rect);
+                }
+            }
+
+            protected override void OnRenderMenuItemBackground(System.Windows.Forms.ToolStripItemRenderEventArgs e)
+            {
+                if (!e.Item.Selected && !e.Item.Pressed) return;
+                Drawing.Color fill = e.Item.Pressed ? _pressed : _hover;
+                Rectangle rect = new Rectangle(3, 1, Math.Max(0, e.Item.Width - 6), Math.Max(0, e.Item.Height - 2));
+                using (GraphicsPath path = RoundedRect(rect, 4))
+                using (Drawing.SolidBrush brush = new Drawing.SolidBrush(fill))
+                {
+                    e.Graphics.FillPath(brush, path);
+                }
+            }
+
+            protected override void OnRenderItemText(System.Windows.Forms.ToolStripItemTextRenderEventArgs e)
+            {
+                e.TextColor = e.Item.Enabled ? _text : _muted;
+                base.OnRenderItemText(e);
+            }
+
+            protected override void OnRenderSeparator(System.Windows.Forms.ToolStripSeparatorRenderEventArgs e)
+            {
+                int y = e.Item.Height / 2;
+                using (Drawing.Pen pen = new Drawing.Pen(_line))
+                {
+                    e.Graphics.DrawLine(pen, 8, y, Math.Max(8, e.Item.Width - 8), y);
+                }
+            }
         }
 
     }
