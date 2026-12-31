@@ -118,6 +118,67 @@ namespace DshWslShell
             }
         }
 
+        private sealed class FieldHost : Panel
+        {
+            private readonly Color _field;
+            private readonly Color _line;
+            private readonly Color _focus;
+            private readonly int _radius;
+            private readonly Control _editor;
+            private bool _focused;
+
+            public FieldHost(
+                Control editor, Color surface, Color field, Color line, Color focus,
+                int radius, int horizontalPadding)
+            {
+                _editor = editor;
+                _field = field;
+                _line = line;
+                _focus = focus;
+                _radius = radius;
+                BackColor = surface;
+                DoubleBuffered = true;
+                ResizeRedraw = true;
+                Padding = new Padding(horizontalPadding, 0, horizontalPadding, 0);
+                TextBox textBox = editor as TextBox;
+                if (textBox != null) textBox.BorderStyle = BorderStyle.None;
+                editor.BackColor = field;
+                editor.Enter += delegate { _focused = true; Invalidate(); };
+                editor.Leave += delegate { _focused = false; Invalidate(); };
+                Click += delegate { editor.Focus(); };
+                Controls.Add(editor);
+                LayoutEditor();
+            }
+
+            protected override void OnResize(EventArgs e)
+            {
+                base.OnResize(e);
+                LayoutEditor();
+            }
+
+            private void LayoutEditor()
+            {
+                if (_editor == null) return;
+                _editor.Location = new Point(Padding.Left, Math.Max(0, (Height - _editor.Height) / 2));
+                _editor.Width = Math.Max(0, Width - Padding.Horizontal);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Graphics graphics = e.Graphics;
+                graphics.Clear(BackColor);
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                Rectangle rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                using (GraphicsPath path = RoundedRect(rect, _radius))
+                using (SolidBrush fill = new SolidBrush(_field))
+                using (Pen border = new Pen(_focused ? _focus : _line))
+                {
+                    graphics.FillPath(fill, path);
+                    graphics.DrawPath(border, path);
+                }
+            }
+        }
+
         private sealed class ThemedComboBox : ComboBox
         {
             [StructLayout(LayoutKind.Sequential)]
@@ -242,7 +303,7 @@ namespace DshWslShell
             _card.Location = new Point(20, 20);
             _card.Size = new Size(580, 262);
 
-            Label lblDistro = MakeLabel("WSL 发行版", 18, 17, 118, _palette.Surface);
+            Label lblDistro = MakeLabel("WSL 发行版", 18, 14, 118, _palette.Surface);
             _distro.Location = new Point(146, 14);
             _distro.Size = new Size(416, 32);
             _distro.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -254,42 +315,42 @@ namespace DshWslShell
             _distro.ItemHeight = Scale(20);
             _distro.DrawItem += OnDistroDrawItem;
 
-            Label lblPort = MakeLabel("起始端口", 18, 61, 118, _palette.Surface);
-            _port.Location = new Point(146, 60);
-            _port.Size = new Size(112, 30);
+            Label lblPort = MakeLabel("起始端口", 18, 58, 118, _palette.Surface);
             _port.Text = original.StartingPort.ToString();
             _port.MaxLength = 5;
-            _port.BorderStyle = BorderStyle.FixedSingle;
-            _port.BackColor = _palette.Field;
             _port.ForeColor = _palette.Text;
             _port.Font = _bodyFont;
             _port.TextChanged += delegate { ResetStatus(); };
-            Label lblPortHint = MakeHint("0 = 自动选择空闲端口", 270, 61, 290, _palette.Surface);
+            FieldHost portHost = new FieldHost(
+                _port, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10));
+            portHost.Location = new Point(146, 58);
+            portHost.Size = new Size(112, 32);
+            Label lblPortHint = MakeHint("0 = 自动选择空闲端口", 270, 58, 290, _palette.Surface);
 
-            Label lblTimeout = MakeLabel("启动超时（秒）", 18, 105, 118, _palette.Surface);
-            _timeout.Location = new Point(146, 104);
-            _timeout.Size = new Size(112, 30);
+            Label lblTimeout = MakeLabel("启动超时（秒）", 18, 102, 118, _palette.Surface);
             _timeout.Text = original.StartupTimeoutSeconds.ToString();
             _timeout.MaxLength = 4;
-            _timeout.BorderStyle = BorderStyle.FixedSingle;
-            _timeout.BackColor = _palette.Field;
             _timeout.ForeColor = _palette.Text;
             _timeout.Font = _bodyFont;
             _timeout.TextChanged += delegate { ResetStatus(); };
-            Label lblTimeoutHint = MakeHint("10–3600 秒", 270, 105, 290, _palette.Surface);
+            FieldHost timeoutHost = new FieldHost(
+                _timeout, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10));
+            timeoutHost.Location = new Point(146, 102);
+            timeoutHost.Size = new Size(112, 32);
+            Label lblTimeoutHint = MakeHint("10–3600 秒", 270, 102, 290, _palette.Surface);
 
-            Label lblCommand = MakeLabel("启动命令", 18, 149, 118, _palette.Surface);
-            _command.Location = new Point(146, 146);
-            _command.Size = new Size(416, 32);
+            Label lblCommand = MakeLabel("启动命令", 18, 146, 118, _palette.Surface);
             _command.Text = original.StartCommand;
-            _command.BorderStyle = BorderStyle.FixedSingle;
-            _command.BackColor = _palette.Field;
             _command.ForeColor = _palette.Text;
             _command.Font = _bodyFont;
             _command.TextChanged += delegate { ResetStatus(); };
+            FieldHost commandHost = new FieldHost(
+                _command, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10));
+            commandHost.Location = new Point(146, 146);
+            commandHost.Size = new Size(416, 32);
             Label lblCommandHint = MakeHint(
                 "{port} 会被替换为实际端口；命令在 WSL 中以 bash 执行",
-                146, 181, 416, _palette.Surface);
+                146, 182, 416, _palette.Surface);
 
             _closeToTray.Text = "关闭窗口时最小化到托盘（DSH 继续在后台运行）";
             _closeToTray.Location = new Point(18, 216);
@@ -302,9 +363,9 @@ namespace DshWslShell
 
             _card.Controls.AddRange(new Control[]
             {
-                lblDistro, _distro, lblPort, _port, lblPortHint,
-                lblTimeout, _timeout, lblTimeoutHint,
-                lblCommand, _command, lblCommandHint, _closeToTray
+                lblDistro, _distro, lblPort, portHost, lblPortHint,
+                lblTimeout, timeoutHost, lblTimeoutHint,
+                lblCommand, commandHost, lblCommandHint, _closeToTray
             });
 
             _statusLabel.Location = new Point(24, 292);
@@ -525,7 +586,7 @@ namespace DshWslShell
             Label label = new Label();
             label.Text = text;
             label.Location = new Point(x, y);
-            label.Size = new Size(width, 30);
+            label.Size = new Size(width, 32);
             label.TextAlign = ContentAlignment.MiddleLeft;
             label.BackColor = background;
             label.ForeColor = _palette.Text;
@@ -538,7 +599,7 @@ namespace DshWslShell
             Label label = new Label();
             label.Text = text;
             label.Location = new Point(x, y);
-            label.Size = new Size(width, 30);
+            label.Size = new Size(width, 32);
             label.TextAlign = ContentAlignment.MiddleLeft;
             label.BackColor = background;
             label.ForeColor = _palette.Muted;
@@ -555,6 +616,7 @@ namespace DshWslShell
             button.Font = _bodyFont;
             button.Cursor = Cursors.Hand;
             button.FlatAppearance.BorderSize = 1;
+            button.Resize += delegate { ApplyRoundedRegion(button, Scale(8)); };
             if (primary)
             {
                 button.BackColor = _palette.Accent;
@@ -572,6 +634,18 @@ namespace DshWslShell
                 button.FlatAppearance.MouseDownBackColor = _palette.Pressed;
             }
             return button;
+        }
+
+        private static void ApplyRoundedRegion(Control control, int radius)
+        {
+            if (control.Width <= 0 || control.Height <= 0) return;
+            using (GraphicsPath path = RoundedRect(
+                new Rectangle(0, 0, control.Width, control.Height), radius))
+            {
+                Region previous = control.Region;
+                control.Region = new Region(path);
+                if (previous != null) previous.Dispose();
+            }
         }
 
         private void OnDistroDrawItem(object sender, DrawItemEventArgs e)
