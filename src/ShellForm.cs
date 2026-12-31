@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -16,6 +17,31 @@ namespace DshWslShell
         private const string AppTitle = "DSH WSL Shell";
         private const int WM_SIZE = 0x0005;
         private const int WM_WINDOWPOSCHANGED = 0x0047;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetClientRect(IntPtr hWnd, out RECT rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool ClientToScreen(IntPtr hWnd, ref POINT point);
 
         private readonly ShellSettings _settings;
         private readonly DshServer _server;
@@ -38,6 +64,10 @@ namespace DshWslShell
         private string _pendingFailureMessage;
         private string _pendingFailureDetail;
         private bool _clampingMaximized;
+        private int _frameLeft;
+        private int _frameTop;
+        private int _frameRight;
+        private int _frameBottom;
 
         public ShellForm(ShellSettings settings, EventWaitHandle activateEvent, EventWaitHandle exitEvent, bool openSettingsOnLaunch)
         {
@@ -97,6 +127,7 @@ namespace DshWslShell
         {
             base.OnHandleCreated(e);
             NativeMethods.ApplyWindowChrome(Handle, _dark);
+            MeasureFrameInsets();
             UpdateMaximizedBounds();
         }
 
@@ -132,10 +163,42 @@ namespace DshWslShell
 
         internal void UpdateMaximizedBounds()
         {
-            if (Handle != IntPtr.Zero)
+            if (Handle == IntPtr.Zero) return;
+            if (WindowState == FormWindowState.Normal)
             {
-                MaximizedBounds = Screen.FromHandle(Handle).WorkingArea;
+                MeasureFrameInsets();
             }
+            MaximizedBounds = GetMaximizedOuterBounds();
+        }
+
+        private void MeasureFrameInsets()
+        {
+            try
+            {
+                RECT window;
+                RECT client;
+                POINT origin = new POINT();
+                if (!GetWindowRect(Handle, out window)) return;
+                if (!GetClientRect(Handle, out client)) return;
+                if (!ClientToScreen(Handle, ref origin)) return;
+                _frameLeft = Math.Max(0, Math.Min(32, origin.X - window.Left));
+                _frameTop = Math.Max(0, Math.Min(32, origin.Y - window.Top));
+                _frameRight = Math.Max(0, Math.Min(32, window.Right - (origin.X + client.Right)));
+                _frameBottom = Math.Max(0, Math.Min(32, window.Bottom - (origin.Y + client.Bottom)));
+            }
+            catch
+            {
+            }
+        }
+
+        private Rectangle GetMaximizedOuterBounds()
+        {
+            Rectangle working = Screen.FromHandle(Handle).WorkingArea;
+            return new Rectangle(
+                working.Left - _frameLeft,
+                working.Top - _frameTop,
+                working.Width + _frameLeft + _frameRight,
+                working.Height + _frameTop + _frameBottom);
         }
 
         protected override void WndProc(ref Message m)
@@ -149,8 +212,8 @@ namespace DshWslShell
             if (!_clampingMaximized && WindowState == FormWindowState.Maximized &&
                 (m.Msg == WM_SIZE || m.Msg == WM_WINDOWPOSCHANGED))
             {
-                Rectangle working = Screen.FromHandle(Handle).WorkingArea;
-                if (Bounds != working)
+                Rectangle maximizedBounds = GetMaximizedOuterBounds();
+                if (Bounds != maximizedBounds)
                 {
                     _clampingMaximized = true;
                     try
@@ -158,10 +221,10 @@ namespace DshWslShell
                         NativeMethods.SetWindowPos(
                             Handle,
                             IntPtr.Zero,
-                            working.Left,
-                            working.Top,
-                            working.Width,
-                            working.Height,
+                            maximizedBounds.Left,
+                            maximizedBounds.Top,
+                            maximizedBounds.Width,
+                            maximizedBounds.Height,
                             NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE);
                     }
                     finally
