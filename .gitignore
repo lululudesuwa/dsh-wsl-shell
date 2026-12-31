@@ -1,5 +1,8 @@
 # Build outputs (releases are produced by CI)
+bin/
+obj/
 dist/
+dist-wpf-test/
 artifacts/
 *.zip
 

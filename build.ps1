@@ -1,25 +1,70 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param(
+    [string]$DotNetPath = ''
+)
+
+$ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$srcDir = Join-Path $root 'src'
+$project = Join-Path $root 'DshWslShell.csproj'
 $distDir = Join-Path $root 'dist'
-$thirdParty = Join-Path $root 'third_party\webview2'
-$framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$csc = Join-Path $framework 'csc.exe'
+$webView2License = Join-Path $root 'third_party\webview2\LICENSE.txt'
 
-if (-not (Test-Path $csc)) {
-    throw "找不到 .NET Framework 编译器：$csc"
+if (-not (Test-Path -LiteralPath $project -PathType Leaf)) {
+    throw "找不到项目文件：$project"
+}
+if (-not (Test-Path -LiteralPath $webView2License -PathType Leaf)) {
+    throw "缺少 WebView2 许可文件：$webView2License"
 }
 
-if (Test-Path $distDir) {
-    Remove-Item $distDir -Recurse -Force
-}
-New-Item -ItemType Directory -Path $distDir | Out-Null
+function Resolve-DotNet {
+    param([string]$RequestedPath)
 
-Copy-Item (Join-Path $thirdParty 'Microsoft.Web.WebView2.Core.dll') $distDir
-Copy-Item (Join-Path $thirdParty 'Microsoft.Web.WebView2.WinForms.dll') $distDir
-Copy-Item (Join-Path $thirdParty 'WebView2Loader.dll') $distDir
-Copy-Item (Join-Path $thirdParty 'LICENSE.txt') (Join-Path $distDir 'NOTICE-WebView2.txt')
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($RequestedPath)) {
+        $candidates.Add($RequestedPath)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:DOTNET_ROOT)) {
+        $candidates.Add((Join-Path $env:DOTNET_ROOT 'dotnet.exe'))
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+        $candidates.Add((Join-Path (Join-Path $env:USERPROFILE '.dotnet') 'dotnet.exe'))
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $candidates.Add((Join-Path (Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet') 'dotnet.exe'))
+    }
+    $command = Get-Command dotnet.exe -ErrorAction SilentlyContinue
+    if ($null -ne $command -and -not [string]::IsNullOrWhiteSpace($command.Path)) {
+        $candidates.Add($command.Path)
+    }
+    $candidates.Add('C:\Program Files\dotnet\dotnet.exe')
+
+    foreach ($candidate in $candidates) {
+        if ([string]::IsNullOrWhiteSpace($candidate) -or -not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+            continue
+        }
+        $sdkList = & $candidate --list-sdks 2>&1
+        if ($LASTEXITCODE -eq 0 -and $null -ne ($sdkList | Where-Object { $_ -match '^\d+\.\d+\.\d+' })) {
+            return $candidate
+        }
+    }
+    throw '找不到带 .NET SDK 的 dotnet.exe。请安装 .NET 8 SDK（https://dotnet.microsoft.com/download/dotnet/8.0），或通过 -DotNetPath 指定 dotnet.exe 的路径。'
+}
+
+$dotnet = Resolve-DotNet -RequestedPath $DotNetPath
+
+if (Test-Path -LiteralPath $distDir) {
+    Remove-Item -LiteralPath $distDir -Recurse -Force
+}
+
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:DOTNET_NOLOGO = '1'
+
+Write-Output "Using dotnet: $dotnet"
+Write-Output "Publishing $project -> $distDir"
+& $dotnet publish $project -c Release -r win-x64 --self-contained true -o $distDir
+if ($LASTEXITCODE -ne 0) {
+    throw "dotnet publish failed with exit code $LASTEXITCODE"
+}
 
 $documents = @(
     @{ Source = 'README.md'; Target = 'README.md' },
@@ -28,48 +73,13 @@ $documents = @(
 )
 foreach ($document in $documents) {
     $source = Join-Path $root $document.Source
-    if (-not (Test-Path -LiteralPath $source)) {
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
         throw "Missing required document: $($document.Source)"
     }
     Copy-Item -LiteralPath $source -Destination (Join-Path $distDir $document.Target)
 }
-
-$exe = Join-Path $distDir 'DSH WSL Shell.exe'
-$references = @(
-    (Join-Path $framework 'System.dll'),
-    (Join-Path $framework 'System.Core.dll'),
-    (Join-Path $framework 'System.Drawing.dll'),
-    (Join-Path $framework 'System.Windows.Forms.dll'),
-    (Join-Path $framework 'System.Runtime.Serialization.dll'),
-    (Join-Path $distDir 'Microsoft.Web.WebView2.Core.dll'),
-    (Join-Path $distDir 'Microsoft.Web.WebView2.WinForms.dll')
-)
-
-$compilerArgs = @(
-    '/nologo',
-    '/target:winexe',
-    '/platform:x64',
-    '/optimize+',
-    '/codepage:65001',
-    ('/win32icon:' + (Join-Path $root 'assets\app.ico')),
-    ('/win32manifest:' + (Join-Path $srcDir 'app.manifest')),
-    ('/out:' + $exe)
-)
-foreach ($reference in $references) {
-    $compilerArgs += ('/r:' + $reference)
-}
-$compilerArgs += ('/resource:' + (Join-Path $root 'ui\splash.html') + ',Splash.html')
-$compilerArgs += ('/resource:' + (Join-Path $root 'ui\error.html') + ',Error.html')
-$compilerArgs += ('/resource:' + (Join-Path $root 'assets\app.ico') + ',AppIcon.ico')
-
-$sources = Get-ChildItem (Join-Path $srcDir '*.cs') | Sort-Object Name | ForEach-Object { $_.FullName }
-$compilerArgs += $sources
-
-& $csc $compilerArgs
-if ($LASTEXITCODE -ne 0) {
-    throw "csc failed with exit code $LASTEXITCODE"
-}
+Copy-Item -LiteralPath $webView2License -Destination (Join-Path $distDir 'NOTICE-WebView2.txt')
 
 Write-Output ''
-Write-Output "Built: $exe"
-Get-ChildItem $distDir | Sort-Object Name | Format-Table Name, @{ Name = 'Size'; Expression = { '{0:N0} B' -f $_.Length } } -AutoSize
+Write-Output "Published: $distDir"
+Get-ChildItem -LiteralPath $distDir -File | Sort-Object Name | Format-Table Name, @{ Name = 'Size'; Expression = { '{0:N0} B' -f $_.Length } } -AutoSize

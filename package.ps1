@@ -3,7 +3,8 @@ param(
     [string]$ExpectedTag = '',
     [switch]$SkipBuild,
     [switch]$SkipInstaller,
-    [string]$IsccPath = ''
+    [string]$IsccPath = '',
+    [string]$DotNetPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,14 +90,21 @@ if (-not [string]::IsNullOrWhiteSpace($ExpectedTag)) {
 }
 
 if (-not $SkipBuild) {
-    & (Join-Path $root 'build.ps1')
+    if ([string]::IsNullOrWhiteSpace($DotNetPath)) {
+        & (Join-Path $root 'build.ps1')
+    } else {
+        & (Join-Path $root 'build.ps1') -DotNetPath $DotNetPath
+    }
 }
 
 $requiredDist = @(
     'DSH WSL Shell.exe',
+    'DSH WSL Shell.dll',
+    'DSH WSL Shell.runtimeconfig.json',
     'WebView2Loader.dll',
     'Microsoft.Web.WebView2.Core.dll',
     'Microsoft.Web.WebView2.WinForms.dll',
+    'Microsoft.Web.WebView2.Wpf.dll',
     'NOTICE-WebView2.txt',
     'NOTICE.md',
     'LICENSE.txt',

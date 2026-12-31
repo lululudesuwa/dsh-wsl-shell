@@ -1,8 +1,8 @@
 # DSH WSL Shell
 
-一个轻量的 Windows 原生应用壳，把 WSL 里的 DeepSeek Harness（DSH）Web UI 放进独立窗口。
+一个 Windows 原生桌面应用壳，把 WSL 里的 DeepSeek Harness（DSH）Web UI 放进独立窗口。
 
-它不打包 Electron，也不复制 DSH 前端源码：只用 C# / WinForms 和系统自带的 Microsoft Edge WebView2 承载 DSH 的网页界面，并负责启动、登录、托盘驻留与进程清理。
+它不打包 Electron，也不复制 DSH 前端源码：使用 C# / WPF（.NET 8）和系统自带的 Microsoft Edge WebView2 承载 DSH 的网页界面，并负责启动、登录、托盘驻留与进程清理。主窗口使用 WPF `WindowChrome` 保留自绘细标题栏；设置对话框暂时复用 WinForms 实现。
 
 > 非官方项目，与 DeepSeek 没有关联。DSH 的名称与图标归其权利人所有；详见 [NOTICE.md](NOTICE.md)。
 
@@ -13,7 +13,7 @@
 - **原生桌面体验**：单实例窗口、托盘驻留、独立的 WebView2 用户数据目录；关闭窗口默认隐藏到托盘，DSH 继续运行。
 - **细标题栏**：主窗口使用常驻的 22 DIP 高细标题栏，底部带 1px 细分隔线，包含应用图标、标题与设置/最小化/最大化/还原/关闭按钮；与启动页、错误页及 DSH 界面使用同一组深色/浅色底色，支持拖动、双击最大化/还原、原生窗口缩放与高 DPI 缩放；窗口继续由 GlazeWM 正常平铺，最大化时保持在工作区内、不遮挡任务栏。
 - **统一设置窗口**：设置窗口使用与主界面一致的深色/浅色主题、集成式标题栏与分组卡片，WSL 发行版列表在后台加载，校验错误直接显示在窗口内；可配置 WSL 发行版、起始端口、启动超时和启动命令；启动失败或超时显示错误页（脱敏诊断、重试、打开日志）；DSH 意外退出也会提示。
-- **并行启动**：WebView2 初始化与 WSL 中的 DSH 启动同时进行，DSH 就绪后直接进入界面；启动脚本单次扫描清理遗留的壳实例，标题栏字体查询结果在进程内缓存。
+- **并行启动**：WebView2 初始化与 WSL 中的 DSH 启动同时进行，DSH 就绪后直接进入界面；启动脚本单次扫描清理遗留的壳实例。
 - **进程管理**：退出或重新启动时按 PID 优雅停止自己启动的 DSH（SIGINT → SIGTERM → SIGKILL）；启动时清理上次崩溃遗留的壳实例。
 - **凭据保护**：token 只保存在内存中；日志与错误页中的 `token=` 会脱敏。
 - **高 DPI 与平铺窗口管理器**：按系统 DPI 缩放界面；窗口几何交给窗口管理器（在 GlazeWM 下验证）。
@@ -24,7 +24,7 @@
 - Windows 10 1809+ 或 Windows 11，x64。
 - Microsoft Edge WebView2 Runtime（Windows 11 自带；缺失时壳会提示并给出下载入口：<https://developer.microsoft.com/microsoft-edge/webview2/>）。
 - WSL2 中已安装并可使用 `dsh`（`dsh web` 可正常工作）。壳通过 `bash -lc` 执行启动命令；找不到 `dsh` 时会尝试加载 `~/.nvm/nvm.sh` 或 nvm 版本目录，非 nvm 安装可修改“启动命令”。
-- 构建只需要 Windows 自带的 .NET Framework 4.x 编译器（`csc.exe`），不需要 .NET SDK、Node 或 Visual Studio；只有生成安装包时才需要 Inno Setup 6.3+。
+- 构建需要 .NET 8 SDK（`dotnet`）；首次还原会从 NuGet 获取 `Microsoft.Web.WebView2` 1.0.4402.50。发布为 win-x64 自包含程序，运行时不需要另装 .NET。只有生成安装包时才需要 Inno Setup 6.3+。
 
 ## 安装与运行
 
@@ -128,7 +128,7 @@ Get-FileHash .\dsh-wsl-shell-v<version>-windows-x64.zip -Algorithm SHA256
 
 ## 从源码构建
 
-仓库已包含构建所需的 WebView2 SDK 二进制，克隆后不需要下载依赖。
+构建需要 .NET 8 SDK；首次还原会从 NuGet 获取 WebView2 SDK（`Microsoft.Web.WebView2` 1.0.4402.50）。
 
 克隆仓库后，在 WSL 中（需要能调用 Windows 的 `powershell.exe`）：
 
@@ -143,11 +143,13 @@ cd dsh-wsl-shell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-脚本使用 `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe` 编译 `src\*.cs`（C# 5），嵌入 `ui\splash.html`、`ui\error.html`、`assets\app.ico`，然后把 WebView2 SDK 的 3 个 DLL 以及 README、LICENSE（作为 `LICENSE.txt`）、NOTICE.md、WebView2 许可文件复制到 `dist\`。每次构建都会清空重建 `dist\`。
+脚本调用 `dotnet publish DshWslShell.csproj -c Release -r win-x64 --self-contained true -o dist`，生成包含 .NET 8 运行时、WPF 和 WebView2 WPF/WinForms DLL 的自包含程序；随后把 README、LICENSE（作为 `LICENSE.txt`）、NOTICE.md 和 WebView2 许可文件复制到 `dist\`。每次构建都会清空重建 `dist\`。
+
+`build.ps1` 会优先使用 `%USERPROFILE%\.dotnet\dotnet.exe`，再查找 `DOTNET_ROOT`、`PATH` 和 `C:\Program Files\dotnet\dotnet.exe`；也可以用 `-DotNetPath` 指定 `dotnet.exe` 的路径。找不到 .NET SDK 时会明确报错。
 
 ### 打包与发布
 
-`package.ps1` 会调用 `build.ps1`，校核 `src\AssemblyInfo.cs` 的版本号与 `CHANGELOG.md` 对应小节，然后在 `artifacts\` 生成：
+`package.ps1` 会调用 `build.ps1`，校核 `src\AssemblyInfo.cs` 的版本号与 `CHANGELOG.md` 对应小节，并检查 `dist\` 中的可执行文件、运行时配置、WebView2 DLL 和许可文档，然后在 `artifacts\` 生成：
 
 - `dsh-wsl-shell-v<version>-windows-x64.zip`：便携版；
 - `dsh-wsl-shell-v<version>-windows-x64-setup.exe`：按用户安装的 Inno Setup 安装包；
@@ -160,7 +162,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 ```
 
-在 WSL 中：`./package.sh`。生成安装包需要 Inno Setup 6.3+ 的 `ISCC.exe`（默认安装位置、`PATH`、`-IsccPath` 或 `ISCC_PATH` 均可）；只用 `-SkipInstaller` 可以只生成便携 zip，`-SkipBuild` 复用现有 `dist\`，`-ExpectedTag vX.Y.Z` 会额外校验标签与版本号一致。
+在 WSL 中：`./package.sh`。生成安装包需要 Inno Setup 6.3+ 的 `ISCC.exe`（默认安装位置、`PATH`、`-IsccPath` 或 `ISCC_PATH` 均可）；只用 `-SkipInstaller` 可以只生成便携 zip，`-SkipBuild` 复用现有 `dist\`，`-ExpectedTag vX.Y.Z` 会额外校验标签与版本号一致，`-DotNetPath` 会传给构建脚本。
 
 发布新版本的步骤：
 
@@ -174,10 +176,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\package.ps1
 
 ```
 dsh-wsl-shell/
-├─ src/                   C# 源码（C# 5、WinForms、WebView2）
+├─ DshWslShell.csproj     .NET 8 WPF 项目、NuGet 依赖与嵌入资源
+├─ src/                   C# / XAML 源码（WPF、WebView2；设置对话框为 WinForms）
+│  ├─ App.xaml(.cs)       入口、单实例与命令行参数
+│  ├─ MainWindow.xaml(.cs) 主窗口、WindowChrome 标题栏、托盘与 WebView2
+│  └─ SettingsDialog.cs   WinForms 设置对话框
 ├─ ui/                    启动页 / 错误页（嵌入资源，UTF-8）
 ├─ assets/                应用图标（来源见 NOTICE.md）
-├─ third_party/webview2/  Microsoft.Web.WebView2 SDK 1.0.4402.50（DLL + LICENSE.txt）
+├─ third_party/webview2/  WebView2 许可文本（二进制由 NuGet 包提供）
 ├─ build.ps1 / build.sh   应用构建脚本
 ├─ package.ps1 / package.sh  打包与发布准备脚本
 ├─ installer.iss          Inno Setup 安装包脚本
@@ -194,8 +200,9 @@ dsh-wsl-shell/
 
 ## 兼容性与已验证行为
 
-在 Windows 11 x64 + WSL2 Ubuntu 24.04 + DSH 0.4.0-rc.1 + WebView2 Runtime 159 上实际运行（测试时桌面上运行着 GlazeWM 平铺窗口管理器，显示缩放 175%）：
+在 Windows 11 x64 + WSL2 Ubuntu 24.04 + DSH 0.4.0-rc.1 + WebView2 Runtime 159 上实际运行（测试时桌面上运行着 GlazeWM 平铺窗口管理器，显示缩放 175%）。以下 0.3.2 及更早的记录来自旧 WinForms 实现；0.4.0 的 WPF 实现已完成构建、启动、设置窗口与最大化几何的隔离验证，窗口按钮、拖动、托盘菜单与安装包升级等交互仍待视觉复验：
 
+- 0.4.0 WPF 迁移：隔离测试实例从 Windows 本地副本启动，WebView2 自动登录并进入 DSH；设置对话框可打开/关闭；WPF `WindowChrome` 最大化及 GlazeWM fullscreen 切换后，窗口可见内容区填充工作区 `0,70–2560,1600`，外框 `-11,59–2571,1611`，标题栏 `0,70–2560,108`，WebView 从 `108` 开始，任务栏保持可见。`build.ps1` 与 `package.ps1` 已使用 `dotnet publish` 生成并校验便携 zip 与安装包。
 - 从 Windows 本地副本启动，捕获 token 并在 WebView2 中自动进入已登录的 DSH 界面；日志中 `token=` 只出现 `<redacted>`。
 - 关闭窗口 → 隐藏到托盘、DSH 继续监听；再次运行 exe → 仍只有一个进程，隐藏窗口被唤回。
 - `--exit` → 正常退出、优雅停止 DSH，端口释放；用户自己启动的 3080 DSH 不受影响。
@@ -210,6 +217,7 @@ dsh-wsl-shell/
 
 - 仅在 DSH 0.4.0-rc.1 上验证。壳依赖 `dsh web` 的输出格式（`dsh web: <url>?token=…`）与进程命令行，其它版本可能需要调整。
 - 仅在 x64 上构建；未提供 ARM64 原生产物。
+- 0.4.0 起发布为自包含 .NET 8 应用，`dist\` 约 148 MB、便携 zip 约 65 MB，体积明显大于旧 WinForms 版本。
 - 没有在关闭平铺窗口管理器的环境下验证初始 1280×840 尺寸与窗口记忆恢复。
 - 托盘菜单项的鼠标操作未自动化覆盖（使用标准 WinForms `NotifyIcon`；退出清理逻辑由 `--exit` 覆盖）。
 - 不包含自动更新；安装包与可执行文件均未做代码签名。
@@ -217,7 +225,7 @@ dsh-wsl-shell/
 ## 许可与声明
 
 - 本项目代码以 MIT 许可证发布，见 [LICENSE](LICENSE)。
-- Microsoft Edge WebView2 SDK 使用 Microsoft 的 BSD 风格许可，见 [third_party/webview2/LICENSE.txt](third_party/webview2/LICENSE.txt)。
+- Microsoft Edge WebView2 SDK 通过 NuGet 包 `Microsoft.Web.WebView2` 1.0.4402.50 引入，使用 Microsoft 的 BSD 风格许可，见 [third_party/webview2/LICENSE.txt](third_party/webview2/LICENSE.txt)；构建时复制为 `dist\NOTICE-WebView2.txt`。
 - 应用图标取自 DSH Web 前端；DeepSeek Harness、DeepSeek 的名称与图标归其权利人所有，不在 MIT 许可范围内。
 - 本项目是非官方的第三方工具，与 DeepSeek 没有关联，也不受其认可或赞助。详见 [NOTICE.md](NOTICE.md)。
 

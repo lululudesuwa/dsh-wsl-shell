@@ -4,6 +4,17 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Changed
+
+- 主窗口从 WinForms 自绘无边框窗口迁移到 WPF（.NET 8）+ `WindowChrome` + WebView2 WPF 控件；保留 22 DIP 常驻细标题栏、设置/最小化/最大化/关闭按钮、托盘驻留、单实例与窗口位置记忆。设置对话框继续复用 WinForms 实现（`UseWindowsForms=true`）。
+- 最大化与 GlazeWM fullscreen 通过 `WM_GETMINMAXINFO` 钩子修正：按系统非客户区边距扩展窗口外框，使可见内容区精确填充当前显示器工作区，不遮挡任务栏或顶栏。
+- `build.ps1` 改为调用 `dotnet publish` 生成 win-x64 自包含 WPF 程序；自动探测本机 .NET 8 SDK（支持 `-DotNetPath`），不再使用 `csc.exe`，并继续把 README、LICENSE、NOTICE 与 WebView2 许可文件复制到 `dist\`。
+- `package.ps1` 增加对 WPF 主程序、运行时配置与 WebView2 WPF/WinForms DLL 的产物校验，并支持把 `-DotNetPath` 传给构建脚本。
+- CI 在打包前通过 `actions/setup-dotnet@v4` 安装 .NET 8 SDK；WebView2 改为由 NuGet 包 `Microsoft.Web.WebView2` 1.0.4402.50 提供，仓库只保留许可文本。
+- 发布包改为 self-contained .NET 8 应用，体积增大（`dist\` 约 148 MB，便携 zip 约 65 MB）。
+
 ## [0.3.2] - 2026-12-31
 
 ### Changed
