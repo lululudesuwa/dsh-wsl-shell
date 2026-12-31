@@ -446,7 +446,7 @@ namespace DshWslShell
             _port.Font = _bodyFont;
             _port.TextChanged += delegate { ResetStatus(); };
             FieldHost portHost = new FieldHost(
-                _port, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(2));
+                _port, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(1));
             portHost.Location = new Point(146, 58);
             portHost.Size = new Size(112, 32);
             Label lblPortHint = MakeHint("0 = 自动选择空闲端口", 270, 58, 290, _palette.Surface);
@@ -458,7 +458,7 @@ namespace DshWslShell
             _timeout.Font = _bodyFont;
             _timeout.TextChanged += delegate { ResetStatus(); };
             FieldHost timeoutHost = new FieldHost(
-                _timeout, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(2));
+                _timeout, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(1));
             timeoutHost.Location = new Point(146, 102);
             timeoutHost.Size = new Size(112, 32);
             Label lblTimeoutHint = MakeHint("10–3600 秒", 270, 102, 290, _palette.Surface);
@@ -469,7 +469,7 @@ namespace DshWslShell
             _command.Font = _bodyFont;
             _command.TextChanged += delegate { ResetStatus(); };
             FieldHost commandHost = new FieldHost(
-                _command, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(2));
+                _command, _palette.Surface, _palette.Field, _palette.Line, _palette.Accent, Scale(8), Scale(10), Scale(1));
             commandHost.Location = new Point(146, 146);
             commandHost.Size = new Size(416, 32);
             Label lblCommandHint = MakeHint(
