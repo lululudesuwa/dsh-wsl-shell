@@ -161,7 +161,7 @@ namespace DshWslShell
             private void LayoutEditor()
             {
                 if (_editor == null) return;
-                int top = (Height - _editor.Height) / 2 - _lift + 1;
+                int top = (Height - _editor.Height) / 2 - _lift + 2;
                 _editor.Location = new Point(Padding.Left, Math.Max(0, top));
                 _editor.Width = Math.Max(0, Width - Padding.Horizontal);
             }
